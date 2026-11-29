@@ -1,0 +1,3 @@
+# Generated web builds must never be line-merged by git: a textual merge of two
+# minified bundles silently produces a broken main.dart.js. Rebuild instead.
+docs/** -merge -diff
