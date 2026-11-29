@@ -62,7 +62,7 @@ function playerHarness({ timestamps = {}, query = {}, embedUrl = null, delayed =
   };
   const window = {
     location: { search: '?' + new URLSearchParams({ parentOrigin: 'https://app.example', nextSeason: '2', nextEpisode: '1', ...query }) },
-    parent: { postMessage(message) { messages.push(message); } },
+    parent: { postMessage(message) { if (message.type !== 'popcorn:controls') messages.push(message); } },
     addEventListener() {},
     localStorage: storage,
   };

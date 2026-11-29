@@ -152,6 +152,7 @@ test('restores a hosted session with fresh track IDs and reports settings, progr
   };
   const messages = [];
   const nativeMessages = [];
+  const controlMessages = [];
   const navigations = [];
   const windowListeners = new Map();
   let now = 10000;
@@ -164,8 +165,8 @@ test('restores a hosted session with fresh track IDs and reports settings, progr
       : [{ id: 'fresh-subtitle', label: 'Spanish', language: 'Spanish' }] }),
     window: {
       location: { search: '?' + query, assign(url) { navigations.push(url); } },
-      parent: { postMessage(message, origin) { assert.equal(origin, 'https://app.example'); messages.push(message); } },
-      flutter_inappwebview: { callHandler(name, message) { assert.equal(name, 'popcornPlayback'); nativeMessages.push(message); } },
+      parent: { postMessage(message, origin) { assert.equal(origin, 'https://app.example'); (message.type === 'popcorn:controls' ? controlMessages : messages).push(message); } },
+      flutter_inappwebview: { callHandler(name, message) { assert.equal(name, 'popcornPlayback'); if (message.type !== 'popcorn:controls') nativeMessages.push(message); } },
       addEventListener(name, callback) { windowListeners.set(name, callback); },
     },
   });
@@ -214,6 +215,7 @@ test('restores a hosted session with fresh track IDs and reports settings, progr
   windowListeners.get('pagehide')();
   assert.equal(messages.at(-1).session.positionSeconds, 0);
   assert.equal(nativeMessages.length, messages.length);
+  assert.deepEqual({ ...controlMessages.at(-1) }, { type: 'popcorn:controls', playing: false });
 });
 
 test('player provider selector precedes source and switches providers with current media settings', () => {

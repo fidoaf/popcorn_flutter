@@ -279,7 +279,6 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
       shareLink: _shareLink,
       child: PlayerControlsScope(
         key: ObjectKey(source),
-        enabled: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
         child: Stack(
           fit: StackFit.expand,
           children: [

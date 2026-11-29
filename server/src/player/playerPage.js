@@ -1406,6 +1406,20 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       updateSubtitlePlacement();
       updateSkipActions();
     }
+    // Report activity to the host app so it can hide its overlays in sync.
+    let lastControlsReport = 0;
+    let lastReportedPlaying = null;
+    function reportControlsActivity(force) {
+      const playing = !video.hidden && !video.paused && !video.ended;
+      const now = Date.now();
+      if (!force && playing === lastReportedPlaying && now - lastControlsReport < 500) return;
+      lastControlsReport = now;
+      lastReportedPlaying = playing;
+      const message = { type: 'popcorn:controls', playing };
+      const parentOrigin = resumeQuery.get('parentOrigin');
+      if (window.parent !== window && parentOrigin) window.parent.postMessage(message, parentOrigin);
+      window.flutter_inappwebview?.callHandler('popcornPlayback', message);
+    }
     let fullscreenPointerFocus = false;
     function setToolbarInactive(inactive) {
       fullscreenToggle.dataset.inactive = String(inactive);
@@ -1424,6 +1438,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       if (event?.type === 'focusout' && fullscreenToggle.dataset.inactive === 'true') return;
       if (event?.type === 'pointerdown') fullscreenPointerFocus = true;
       if (event?.type === 'keydown') fullscreenPointerFocus = false;
+      reportControlsActivity(event?.type === 'playing' || event?.type === 'pause' || event?.type === 'ended');
       clearTimeout(fullscreenHideTimer);
       setToolbarInactive(false);
       if (!canAutoHideControls()) return;
@@ -1438,12 +1453,14 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     // targets elements outside the container or a handler stops its propagation.
     const wakeControls = () => {
       if (controlBar.dataset.inactive === 'true') showFullscreenControl();
+      else reportControlsActivity(false);
     };
     for (const event of ['pointermove', 'mousemove', 'wheel', 'touchstart']) {
       document.addEventListener(event, wakeControls, { capture: true, passive: true });
     }
     for (const event of ['playing', 'pause', 'ended']) video.addEventListener(event, showFullscreenControl);
     window.addEventListener('pagehide', () => clearTimeout(fullscreenHideTimer));
+    window.addEventListener('flutterInAppWebViewPlatformReady', () => reportControlsActivity(true));
     document.addEventListener('fullscreenchange', updateFullscreenControl);
     async function toggleFullscreen() {
       if (fullscreenToggle.hidden) return;

@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ASS/SSA override tags in subtitles (e.g. `{\an8}`, `{\i1}`, `\N`) are no longer shown as text: the hosted player honours positions, italic/bold/underline/strikeout and colours and drops unsupported effects; media_kit converts the basic styles and strips the rest.
 - Long HLS playback no longer loses proxied segments: resources from the same playlist share a lease that is renewed on every request.
 - Concurrent scrapes share a single Chromium launch instead of starting several browsers.
+## [1.10.11]
+
+### Fixed
+- Player close, cast/info, settings and fullscreen buttons now hide after 3 seconds of inactivity while playing on all platforms, not only Windows.
 
 ## [1.10.10]
 
