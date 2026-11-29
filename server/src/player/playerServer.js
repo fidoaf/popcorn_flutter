@@ -7,11 +7,12 @@ const { resolveJustWatchProviderLinks } = require('./justWatchProviderLinks');
 const { fetchIntroDb } = require('./introDb');
 const { parseTokens } = require('../config');
 const { PlayerAuth } = require('./playerAuth');
+const { SupabaseAdminVerifier } = require('./supabaseAdminVerifier');
 const { LiveTvCatalog } = require('../liveTvCatalog');
 const { LiveTvEpg } = require('../liveTvEpg');
 const { RadioCatalog } = require('../radioCatalog');
 
-function createPlayerServer({ initialMedia = null, providers, resourceProxy, getSettings, updateSettings, subtitleRefs = new SubtitleRefStore(), sourceRefs = new SourceRefStore(), fetchImpl = fetch, apiTokens = parseTokens(process.env.API_TOKENS || process.env.AUTH_TOKEN), auth = new PlayerAuth(apiTokens), liveTvCatalog = new LiveTvCatalog({ fetchImpl }), radioCatalog = new RadioCatalog({ fetchImpl }) }) {
+function createPlayerServer({ initialMedia = null, providers, resourceProxy, getSettings, updateSettings, subtitleRefs = new SubtitleRefStore(), sourceRefs = new SourceRefStore(), fetchImpl = fetch, apiTokens = parseTokens(process.env.API_TOKENS || process.env.AUTH_TOKEN), adminTokens = parseTokens(process.env.ADMIN_TOKENS), adminVerifier = new SupabaseAdminVerifier({ url: process.env.SUPABASE_URL, publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY, fetchImpl }), auth = new PlayerAuth(apiTokens, { adminTokens, adminVerifier }), liveTvCatalog = new LiveTvCatalog({ fetchImpl }), radioCatalog = new RadioCatalog({ fetchImpl }) }) {
   if (!providers || !resourceProxy) throw new TypeError('Player server requires providers and a resource proxy');
   const liveTvEpg = new LiveTvEpg({ fetchImpl });
 
@@ -26,8 +27,12 @@ function createPlayerServer({ initialMedia = null, providers, resourceProxy, get
       return;
     }
     if (url.pathname === '/settings') {
-      if (!auth.hasConfiguredBearer(request)) {
-        sendJson(response, 401, { error: 'Unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+      if (!(await auth.isAdmin(request))) {
+        if (auth.hasConfiguredBearer(request)) {
+          sendJson(response, 403, { error: 'Forbidden' });
+        } else {
+          sendJson(response, 401, { error: 'Unauthorized' }, { 'WWW-Authenticate': 'Bearer' });
+        }
         return;
       }
       if (request.method === 'GET') {

@@ -28,4 +28,9 @@ abstract final class PlayerServerConfig {
     if (definedToken.isNotEmpty) return definedToken;
     return dotenv.isInitialized ? dotenv.env['playerServer.token'] ?? '' : '';
   }
+
+  /// Credential for the bundled local server only. Hosted servers verify the
+  /// signed-in administrator's Supabase session instead; no admin secret is ever
+  /// read from client configuration, since client builds are publicly readable.
+  static String? get localAdminToken => _localToken;
 }

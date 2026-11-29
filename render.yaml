@@ -11,6 +11,12 @@ services:
     envVars:
       - key: API_TOKENS
         sync: false
+      - key: ADMIN_TOKENS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
       - key: NODE_ENV
         value: production
       - key: PUPPETEER_SKIP_DOWNLOAD

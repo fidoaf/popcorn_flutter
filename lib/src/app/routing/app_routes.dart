@@ -44,16 +44,38 @@ abstract final class AppRoutes {
   /// `/person/{id}`.
   static String person(int id) => '/person/$id';
 
-  /// `/watch/{movie|tv}/{id}` with optional `?season=&episode=` for TV.
-  static String watch(MediaType type, int id, {int? season, int? episode}) {
+  /// `/watch/{movie|tv}/{id}` with optional `?season=&episode=` for TV and
+  /// `t=` (whole seconds) to start playback at a shared moment.
+  static String watch(
+    MediaType type,
+    int id, {
+    int? season,
+    int? episode,
+    Duration? at,
+  }) {
     final path = '/watch/${type.name}/$id';
     final query = <String, String>{
       if (season != null) 'season': '$season',
       if (episode != null) 'episode': '$episode',
+      if (at != null && at.inSeconds > 0) 't': '${at.inSeconds}',
     };
     if (query.isEmpty) return path;
     return '$path?${query.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
   }
+
+  /// Public web deployment that resolves the in-app `#/watch/...` deep links.
+  static const String publicSiteBase =
+      'https://fidoaf.github.io/popcorn_flutter/';
+
+  /// Shareable link that opens [watch] in the public web app.
+  static String publicWatchUrl(
+    MediaType type,
+    int id, {
+    int? season,
+    int? episode,
+    Duration? at,
+  }) =>
+      '$publicSiteBase#${watch(type, id, season: season, episode: episode, at: at)}';
 
   /// Parses a route [name] into a structured [AppRouteRequest].
   static AppRouteRequest parse(String? name) {
@@ -103,6 +125,7 @@ abstract final class AppRoutes {
           id: parsed.$2,
           season: int.tryParse(uri.queryParameters['season'] ?? ''),
           episode: int.tryParse(uri.queryParameters['episode'] ?? ''),
+          startAt: startAtOf(uri),
         );
       default:
         return const UnknownRoute();
@@ -117,6 +140,12 @@ abstract final class AppRoutes {
       if (type.name == segments[1]) return (type, id);
     }
     return null;
+  }
+
+  /// The shared start time (`t=` seconds) of a watch link, if any.
+  static Duration? startAtOf(Uri uri) {
+    final seconds = int.tryParse(uri.queryParameters['t'] ?? '');
+    return seconds == null || seconds <= 0 ? null : Duration(seconds: seconds);
   }
 
   static MediaType _parseType(String? name) {
@@ -208,12 +237,16 @@ class WatchRoute extends AppRouteRequest {
     required this.id,
     this.season,
     this.episode,
+    this.startAt,
   });
 
   final MediaType type;
   final int id;
   final int? season;
   final int? episode;
+
+  /// Shared start time from a `t=` link.
+  final Duration? startAt;
 }
 
 class UnknownRoute extends AppRouteRequest {

@@ -5,8 +5,10 @@ const SESSION_TTL_MS = 30 * 60 * 1000;
 const MAX_SESSIONS = 10000;
 
 class PlayerAuth {
-  constructor(apiTokens, { now = Date.now, sessionTtlMs = SESSION_TTL_MS } = {}) {
+  constructor(apiTokens, { now = Date.now, sessionTtlMs = SESSION_TTL_MS, adminTokens = new Set(), adminVerifier = null } = {}) {
     this.auth = new AuthService({ apiTokens, publicPaths: new Set() });
+    this.adminTokens = adminTokens;
+    this.adminVerifier = adminVerifier;
     this.sessions = new Map();
     this.now = now;
     this.sessionTtlMs = sessionTtlMs;
@@ -18,6 +20,17 @@ class PlayerAuth {
 
   hasConfiguredBearer(request) {
     return this.auth.enabled && this.auth.isAuthorized(request, '', new URLSearchParams());
+  }
+
+  // Admins are identified either by a server-only static token (never shipped in
+  // client builds) or by a Supabase session whose trusted role is "admin".
+  async isAdmin(request) {
+    const header = request.headers.authorization || '';
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    if (match == null) return false;
+    const token = match[1].trim();
+    if (this.adminTokens.has(token)) return true;
+    return this.adminVerifier != null && (await this.adminVerifier.isAdmin(token));
   }
 
   authorize(request, url) {

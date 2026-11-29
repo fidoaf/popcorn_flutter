@@ -7,6 +7,7 @@ import 'package:popcorn_flutter/src/locale/domain/translation.dart';
 import 'package:popcorn_flutter/src/locale/view/translation_context_extension.dart';
 import 'package:popcorn_flutter/src/player/infrastructure/player_server_config.dart';
 import 'package:popcorn_flutter/src/profile/view/profile_translations.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PlayerSettingsView extends StatefulWidget {
   const PlayerSettingsView({super.key, this.endpoint, this.token, this.client, this.backgroundColor});
@@ -25,7 +26,6 @@ class _PlayerSettingsViewState extends State<PlayerSettingsView> {
   final _formKey = GlobalKey<FormState>();
   int _revision = 0;
   late final Uri _endpoint = widget.endpoint ?? Uri.parse(PlayerServerConfig.serverUrl).replace(path: '/settings');
-  late final String _token = widget.token ?? PlayerServerConfig.token;
   late final http.Client _client = widget.client ?? http.Client();
   bool _loading = true;
   bool _saving = false;
@@ -43,7 +43,21 @@ class _PlayerSettingsViewState extends State<PlayerSettingsView> {
     super.dispose();
   }
 
-  Map<String, String> get _headers => {if (_token.isNotEmpty) 'Authorization': 'Bearer $_token', 'Content-Type': 'application/json'};
+  // Read per request so a refreshed Supabase session is always used.
+  String get _token {
+    final explicit = widget.token ?? PlayerServerConfig.localAdminToken;
+    if (explicit != null) return explicit;
+    try {
+      return Supabase.instance.client.auth.currentSession?.accessToken ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Map<String, String> get _headers {
+    final token = _token;
+    return {if (token.isNotEmpty) 'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+  }
 
   Future<void> _loadSettings() async {
     setState(() {

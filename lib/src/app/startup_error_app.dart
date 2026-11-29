@@ -34,16 +34,19 @@ class _StartupErrorAppState extends State<StartupErrorApp> with TickerProviderSt
                   const SizedBox(height: 12),
                   Text(widget.message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: Color(0xFFB0B0B0), decoration: TextDecoration.none)),
                   const SizedBox(height: 18),
-                  GestureDetector(
-                    onTap: () => setState(() => _expanded = !_expanded),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: const Color(0xFF2A2A3A)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(_expanded ? '▾' : '▸', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 14)),
-                        const SizedBox(width: 8),
-                        const Text('Show technical details', style: TextStyle(color: Color(0xFFFFFFFF))),
-                      ]),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      onTap: () => setState(() => _expanded = !_expanded),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: const Color(0xFF2A2A3A)),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Text(_expanded ? '▾' : '▸', style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 14)),
+                          const SizedBox(width: 8),
+                          const Text('Show technical details', style: TextStyle(color: Color(0xFFFFFFFF))),
+                        ]),
+                      ),
                     ),
                   ),
                   AnimatedSize(

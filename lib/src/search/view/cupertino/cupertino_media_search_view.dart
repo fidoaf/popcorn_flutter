@@ -230,7 +230,12 @@ class _MediaResultTileState extends State<_MediaResultTile> {
     );
 
     if (isTouchPrimaryPlatform) return tile;
-    return MouseRegion(onEnter: (_) => setState(() => _hovering = true), onExit: (_) => setState(() => _hovering = false), child: tile);
+    return MouseRegion(
+      cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: tile,
+    );
   }
 }
 

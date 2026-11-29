@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { ProviderRegistry } = require('../src/player/providerRegistry');
 const { createPlayerServer } = require('../src/player/playerServer');
 const { createServer } = require('../server');
+const { SupabaseAdminVerifier } = require('../src/player/supabaseAdminVerifier');
 const { RedirectProvider } = require('../src/player/redirectProvider');
 const { renderPlayerPage } = require('../src/player/playerPage');
 const vm = require('node:vm');
@@ -24,16 +25,17 @@ test('provider catalog exposes configured choices and default to the app', async
   });
 });
 
-test('settings endpoint updates media providers at runtime and requires a configured bearer token', async (t) => {
+test('settings endpoint updates media providers at runtime and requires an admin token', async (t) => {
   const initialConfig = {
     initialProvider: 'Original',
     providers: [{ name: 'Original', host: 'original.example', path: '/embed/{type}/{id}', parameters: {} }],
   };
-  const server = createServer(null, { providerConfig: initialConfig, apiTokens: new Set(['settings-token']) });
+  const server = createServer(null, { providerConfig: initialConfig, apiTokens: new Set(['playback-token']), adminTokens: new Set(['settings-token']) });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
   const headers = { Authorization: 'Bearer settings-token' };
+  const playbackHeaders = { Authorization: 'Bearer playback-token', 'Content-Type': 'application/json' };
 
   const preflight = await fetch(`${base}/settings`, {
     method: 'OPTIONS',
@@ -48,6 +50,15 @@ test('settings endpoint updates media providers at runtime and requires a config
 
   const unauthorized = await fetch(`${base}/settings`);
   assert.equal(unauthorized.status, 401);
+
+  const playbackRead = await fetch(`${base}/settings`, { headers: playbackHeaders });
+  assert.equal(playbackRead.status, 403);
+  const playbackWrite = await fetch(`${base}/settings`, {
+    method: 'PUT',
+    headers: playbackHeaders,
+    body: JSON.stringify({ initialProvider: 'Hijacked', providers: [{ name: 'Hijacked', host: 'evil.example', path: '/{id}', parameters: {} }] }),
+  });
+  assert.equal(playbackWrite.status, 403);
 
   const current = await fetch(`${base}/settings`, { headers });
   assert.equal(current.status, 200);
@@ -74,9 +85,34 @@ test('settings endpoint updates media providers at runtime and requires a config
   const unchanged = await fetch(`${base}/settings`, { headers });
   assert.deepEqual(await unchanged.json(), updatedConfig);
 
-  const player = await fetch(`${base}/player?provider=updated&id=42`, { headers });
+  const player = await fetch(`${base}/player?provider=updated&id=42`, { headers: playbackHeaders });
   assert.equal(player.status, 200);
   assert.match(await player.text(), /https:\/\/updated\.example\/watch\/movie\/42\?lang=en/);
+});
+
+test('settings endpoint accepts only Supabase users with the trusted admin role', async (t) => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url: String(url), headers: options.headers });
+    const token = options.headers.Authorization.replace('Bearer ', '');
+    if (token === 'admin-jwt') return Response.json({ app_metadata: { role: 'admin' }, user_metadata: { role: 'admin' } });
+    if (token === 'user-jwt') return Response.json({ app_metadata: {}, user_metadata: { role: 'admin' } });
+    return new Response('{}', { status: 401 });
+  };
+  const adminVerifier = new SupabaseAdminVerifier({ url: 'https://project.supabase.co', publishableKey: 'sb_publishable_x', fetchImpl });
+  const config = { initialProvider: 'Original', providers: [{ name: 'Original', host: 'original.example', path: '/{id}', parameters: {} }] };
+  const server = createServer(null, { providerConfig: config, apiTokens: new Set(['playback-token']), adminTokens: new Set(), adminVerifier });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const status = async (token) => (await fetch(`${base}/settings`, { headers: { Authorization: `Bearer ${token}` } })).status;
+
+  assert.equal(await status('admin-jwt'), 200);
+  assert.equal(await status('user-jwt'), 401);
+  assert.equal(await status('forged'), 401);
+  assert.equal(await status('playback-token'), 403);
+  assert.equal(calls[0].url, 'https://project.supabase.co/auth/v1/user');
+  assert.equal(calls[0].headers.apikey, 'sb_publishable_x');
 });
 
 test('restores a hosted session with fresh track IDs and reports settings, progress and seeks', async () => {
@@ -186,7 +222,7 @@ test('player provider selector precedes source and switches providers with curre
     showForm: false,
     providers: [{ id: 'vidsrcbuzz', label: 'VidSrc.buzz' }, { id: 'nxsha', label: 'Nxsha' }],
   });
-  assert.match(page, /<label for="provider">Provider<select id="provider" disabled><option value="vidsrcbuzz" selected>VidSrc.buzz<\/option><option value="nxsha">Nxsha<\/option><\/select><\/label><label for="playback-language"/);
+  assert.match(page, /<label for="provider">Provider<select id="provider" disabled><option value="vidsrcbuzz" selected>VidSrc.buzz<\/option><option value="nxsha">Nxsha<\/option><\/select><\/label><label id="source-field" for="source"/);
   assert.doesNotMatch(page, /<form id="media-form">/);
   const elements = new Map();
   const document = {
@@ -405,23 +441,25 @@ test('registers configured providers and retains the settings shell for redirect
   const base = `http://127.0.0.1:${server.address().port}`;
 
   const root = await (await fetch(`${base}/`)).text();
-  for (const providerId of ['vidsrcbuzz', 'nxsha', 'cinesrc', 'onlypelis', 'vidsrcsbs', 'vidsrcir', 'vidlux', 'vidsrcme']) {
+  for (const providerId of ['vidsrcbuzz', 'nxsha', 'cinesrc', 'onlypelis', 'vidsrcru', 'vidsrc2ru', 'vidsrcir', 'vidlux', 'vidsrcsh']) {
     assert.match(root, new RegExp(`value="${providerId}"`));
   }
   assert.doesNotMatch(root, /value="render"/);
 
   const redirectProviders = {
-    vidsrcsbs: 'https://vidsrc.sbs',
+    vidsrcru: 'https://vidsrc.ru',
+    vidsrc2ru: 'https://vidsrc2.ru',
     vidsrcir: 'https://vidsrc.ir',
     vidlux: 'https://vidlux.xyz',
-    vidsrcme: 'https://vidsrcme.ru',
+    vidsrcsh: 'https://vidsrcme.sh',
   };
   for (const [providerId, origin] of Object.entries(redirectProviders)) {
     const response = await fetch(`${base}/player?provider=${providerId}&id=1248832`, { redirect: 'manual' });
     assert.equal(response.status, 200);
     const page = await response.text();
     assert.ok(page.includes(`const embedUrl = "${origin}/embed/movie/1248832?lang=en&sub=1"`));
-    assert.match(page, /id="settings-toggle"/);
+    assert.match(page, /id="source-settings-toggle"/);
+    assert.match(page, /id="language-settings-toggle"/);
     assert.match(page, /id="provider-frame"/);
   }
 
@@ -483,7 +521,7 @@ test('builds providers from configurable paths and query parameters', async (t) 
   assert.match(await vidsrcBuzz.text(), /const embedUrl = "https:\/\/vidsrc\.buzz\/embed\/movie\/42"/);
 });
 
-test('redirect gear opens settings and preserves media when preferences or providers change', () => {
+test('redirect settings buttons open their panels and preserve media when preferences or providers change', () => {
   const media = { providerId: 'external', type: 'tv', id: '1399', season: '2', episode: '3', lang: 'fr', sub: '1' };
   const embedUrl = 'https://embed.example/tv/1399/2/3?lang=fr&sub=1';
   const page = renderPlayerPage(media, {
@@ -491,10 +529,15 @@ test('redirect gear opens settings and preserves media when preferences or provi
     embedUrl,
     providers: [{ id: 'external', label: 'External' }, { id: 'vidsrcbuzz', label: 'VidSrc.buzz' }],
   });
-  const settingsStart = page.indexOf('<section id="playback-settings"');
-  const settingsEnd = page.indexOf('</section>', settingsStart);
-  for (const id of ['provider', 'source', 'playback-language', 'subtitles']) {
-    assert.ok(page.indexOf(`id="${id}"`, settingsStart) < settingsEnd);
+  const panelControls = { 'source-settings': ['provider', 'source'], 'language-settings': ['playback-language', 'subtitles'], 'quality-settings': ['quality'] };
+  for (const [panelId, ids] of Object.entries(panelControls)) {
+    const panelStart = page.indexOf(`<section id="${panelId}"`);
+    const panelEnd = page.indexOf('</section>', panelStart);
+    assert.notEqual(panelStart, -1);
+    for (const id of ids) {
+      const index = page.indexOf(`id="${id}"`, panelStart);
+      assert.ok(index > panelStart && index < panelEnd, `${id} belongs to ${panelId}`);
+    }
   }
   const elements = new Map();
   const documentListeners = new Map();
@@ -534,19 +577,26 @@ test('redirect gear opens settings and preserves media when preferences or provi
   assert.equal(elements.get('video-loading').hidden, true);
   assert.equal(elements.get('source').disabled, true);
   assert.equal(elements.get('subtitles').disabled, false);
-  const toggle = elements.get('settings-toggle');
-  const panel = elements.get('playback-settings');
-  assert.equal(toggle.hidden, false);
-  toggle.dispatch('click');
-  assert.equal(panel.hidden, false);
-  assert.equal(toggle.ariaExpanded, 'true');
-  assert.equal(elements.get('settings-close').focused, true);
+  const sourceToggle = elements.get('source-settings-toggle');
+  const sourcePanel = elements.get('source-settings');
+  const languageToggle = elements.get('language-settings-toggle');
+  const languagePanel = elements.get('language-settings');
+  assert.equal(elements.get('settings-toolbar').hidden, false);
+  assert.equal(elements.get('quality-settings-toggle').hidden, true);
+  sourceToggle.dispatch('click');
+  assert.equal(sourcePanel.hidden, false);
+  assert.equal(sourceToggle.ariaExpanded, 'true');
+  assert.equal(elements.get('source-settings-close').focused, true);
+  languageToggle.dispatch('click');
+  assert.equal(languagePanel.hidden, false);
+  assert.equal(sourcePanel.hidden, true);
+  assert.equal(sourceToggle.ariaExpanded, 'false');
   documentListeners.get('keydown')({ key: 'Escape' });
-  assert.equal(panel.hidden, true);
-  assert.equal(toggle.focused, true);
-  toggle.dispatch('click');
-  elements.get('settings-close').dispatch('click');
-  assert.equal(panel.hidden, true);
+  assert.equal(languagePanel.hidden, true);
+  assert.equal(languageToggle.focused, true);
+  sourceToggle.dispatch('click');
+  elements.get('source-settings-close').dispatch('click');
+  assert.equal(sourcePanel.hidden, true);
   elements.get('playback-language').value = 'es';
   elements.get('playback-language').dispatch('change');
   assert.equal(navigations.at(-1).searchParams.get('lang'), 'es');
@@ -565,7 +615,7 @@ test('redirect gear opens settings and preserves media when preferences or provi
 test('first play waits for a user gesture, then unmutes, enters fullscreen and starts playback', async () => {
   const media = { providerId: 'vidsrcbuzz', type: 'movie', id: '42', lang: 'en', sub: '1' };
   const page = renderPlayerPage(media, { showForm: false });
-  assert.match(page, /id="video" playsinline controlslist="nofullscreen" hidden/);
+  assert.match(page, /id="video" playsinline hidden/);
   assert.match(page, /id="start-playback" type="button" title="Play" aria-label="Play" hidden><span class="play-icon" aria-hidden="true"><\/span><span class="visually-hidden">Play<\/span><\/button>/);
   assert.doesNotMatch(page, /id="video" controls/);
   const elements = new Map();
@@ -608,13 +658,13 @@ test('first play waits for a user gesture, then unmutes, enters fullscreen and s
     window: { location: { search: '', assign() {} }, parent: { postMessage() {} }, addEventListener() {} },
   });
   assert.equal(video.playCalls || 0, 0);
-  assert.equal(video.controls, false);
+  assert.equal(elements.get('playback-controls').hidden, true);
   const container = elements.get('video-container');
   container.requestFullscreen = () => { fullscreenCalls += 1; return Promise.resolve(); };
   startButton.onClick();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(video.muted, false);
-  assert.equal(video.controls, true);
+  assert.equal(elements.get('playback-controls').hidden, false);
   assert.equal(fullscreenCalls, 1);
   assert.equal(video.playCalls, 1);
   assert.equal(startButton.hidden, true);

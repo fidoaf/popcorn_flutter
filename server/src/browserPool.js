@@ -10,6 +10,7 @@ class BrowserPool {
   constructor({ chromePath } = {}) {
     this.chromePath = chromePath;
     this.browser = null;
+    this.launching = null;
     this.launchOptions = {
       headless: 'new',
       args: [
@@ -38,29 +39,49 @@ class BrowserPool {
       log.warn('cached browser is disconnected; discarding');
       this.browser = null;
     }
-    if (!this.browser) {
-      const startedAt = Date.now();
-      log.info('launching Chromium', { executablePath: this.chromePath || 'bundled' });
-      this.browser = await puppeteer.launch(this.launchOptions);
-      log.info('Chromium launched', {
-        durationMs: Date.now() - startedAt,
-        pid: this.browser.process() ? this.browser.process().pid : null,
-      });
-      this.browser.on('disconnected', () => {
-        log.warn('Chromium disconnected');
-        this.browser = null;
+    if (this.browser) {
+      log.debug('reusing existing Chromium instance');
+      return this.browser;
+    }
+    // Concurrent callers share the in-flight launch instead of starting their own.
+    if (!this.launching) {
+      this.launching = this._launch().finally(() => {
+        this.launching = null;
       });
     } else {
-      log.debug('reusing existing Chromium instance');
+      log.debug('waiting for in-flight Chromium launch');
     }
-    return this.browser;
+    return this.launching;
+  }
+
+  async _launch() {
+    const startedAt = Date.now();
+    log.info('launching Chromium', { executablePath: this.chromePath || 'bundled' });
+    const browser = await puppeteer.launch(this.launchOptions);
+    log.info('Chromium launched', {
+      durationMs: Date.now() - startedAt,
+      pid: browser.process() ? browser.process().pid : null,
+    });
+    browser.on('disconnected', () => {
+      log.warn('Chromium disconnected');
+      if (this.browser === browser) {
+        this.browser = null;
+      }
+    });
+    this.browser = browser;
+    return browser;
   }
 
   async close() {
-    if (this.browser) {
+    // Let a pending launch settle so its browser is not leaked.
+    if (this.launching) {
+      await this.launching.catch(() => {});
+    }
+    const browser = this.browser;
+    if (browser) {
       log.info('closing Chromium');
-      await this.browser.close().catch((err) => log.warn('error while closing Chromium', { error: err }));
       this.browser = null;
+      await browser.close().catch((err) => log.warn('error while closing Chromium', { error: err }));
     }
   }
 }

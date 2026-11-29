@@ -86,3 +86,38 @@ test('prefers the direct upstream exposed by a provider and falls back to the re
     { url: 'https://relay.test/seg?u=https%3A%2F%2Forigin.test%2Fgone.ts', referer: 'https://provider.test/' },
   ]);
 });
+test('keeps playlist segments registered while any resource in the playlist tree is still being used', async () => {
+  const fetchImpl = async (url) => {
+    const isPlaylist = url.endsWith('.m3u8');
+    const upstream = new Response(
+      isPlaylist ? '#EXTM3U\n#EXTINF:4,\nseg1.ts\n#EXTINF:4,\nseg2.ts\n' : 'data',
+      { headers: { 'Content-Type': isPlaylist ? 'application/vnd.apple.mpegurl' : 'video/mp2t' } },
+    );
+    Object.defineProperty(upstream, 'url', { value: url });
+    return upstream;
+  };
+  const provider = { id: 'test', label: 'Test', origin: 'https://provider.test' };
+  const resourceProxy = new ResourceProxy({ providers: new ProviderRegistry([provider]), fetchImpl, resourceTtlMs: 200 });
+  const request = { url: '/', headers: {} };
+  const serve = async (run) => {
+    let body = '';
+    let status;
+    const response = new (require('node:stream').Writable)({ write(chunk, _, done) { body += chunk; done(); } });
+    response.writeHead = (code) => { status = code; return response; };
+    const finished = new Promise((resolve) => response.on('finish', resolve));
+    await run(response);
+    await finished;
+    return { status, body };
+  };
+  const keys = (await serve((response) => resourceProxy.serve(request, response, 'https://provider.test/v.m3u8', 'test')))
+    .body.split('\n').filter((line) => line.startsWith('/resource/')).map((line) => line.slice('/resource/'.length));
+  assert.equal(keys.length, 2);
+
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal((await serve((response) => resourceProxy.serveRegistered(request, response, keys[0]))).body, 'data');
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal((await serve((response) => resourceProxy.serveRegistered(request, response, keys[1]))).body, 'data');
+
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(resourceProxy._getResource(keys[1]), null);
+});

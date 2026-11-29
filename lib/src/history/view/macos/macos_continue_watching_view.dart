@@ -34,28 +34,31 @@ class MacosContinueWatchingView extends StatelessWidget {
           itemBuilder: (context, index) {
             final entry = entries[index];
             final item = entry.item;
-            return GestureDetector(
-              onTap: onMediaSelected == null ? null : () => onMediaSelected!(entry),
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    _Poster(url: item.posterUrl),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: typography.headline),
-                          const SizedBox(height: 2),
-                          Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: typography.subheadline),
-                        ],
+            return MouseRegion(
+              cursor: onMediaSelected != null ? SystemMouseCursors.click : MouseCursor.defer,
+              child: GestureDetector(
+                onTap: onMediaSelected == null ? null : () => onMediaSelected!(entry),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    children: [
+                      _Poster(url: item.posterUrl),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: typography.headline),
+                            const SizedBox(height: 2),
+                            Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: typography.subheadline),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (onMediaPlay != null) MacosIconButton(icon: const MacosIcon(CupertinoIcons.play_arrow_solid), onPressed: () => onMediaPlay!(entry)),
-                    MacosIconButton(icon: const MacosIcon(CupertinoIcons.clear), onPressed: () => controller.remove(entry.type, item.id)),
-                  ],
+                      if (onMediaPlay != null) MacosIconButton(icon: const MacosIcon(CupertinoIcons.play_arrow_solid), onPressed: () => onMediaPlay!(entry)),
+                      MacosIconButton(icon: const MacosIcon(CupertinoIcons.clear), onPressed: () => controller.remove(entry.type, item.id)),
+                    ],
+                  ),
                 ),
               ),
             );

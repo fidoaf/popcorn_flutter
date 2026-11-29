@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:pointer_interceptor/pointer_interceptor.dart';
 import 'package:popcorn_flutter/src/details/view/details_translations.dart';
+import 'package:popcorn_flutter/src/details/view/media_episodes_panel.dart';
 import 'package:popcorn_flutter/src/details/view/shared_details_builders.dart';
 import 'package:popcorn_flutter/src/locale/view/translation_context_extension.dart';
+import 'package:popcorn_flutter/src/player/domain/playback_session_scope.dart';
 import 'package:popcorn_flutter/src/player/view/player_overlay_layout.dart';
 import 'package:popcorn_flutter/src/player/view/player_controls_scope.dart';
 import 'package:popcorn_flutter/src/search/domain/cast_member.dart';
@@ -32,19 +34,30 @@ class MediaXRayOverlay extends StatefulWidget {
   State<MediaXRayOverlay> createState() => _MediaXRayOverlayState();
 }
 
+enum _OverlayPanel { info, episodes }
+
 class _MediaXRayOverlayState extends State<MediaXRayOverlay> {
-  bool _open = false;
+  _OverlayPanel? _panel;
+  // Keeps the last panel rendered while it animates closed.
+  _OverlayPanel _shownPanel = _OverlayPanel.info;
   Future<MediaDetails>? _details;
 
-  void _toggle() {
+  bool get _open => _panel != null;
+
+  void _toggle() => _show(_open ? null : _OverlayPanel.info);
+
+  void _show(_OverlayPanel? panel) {
     setState(() {
-      _open = !_open;
-      _details ??= widget.detailsLoader();
+      _panel = panel;
+      if (panel != null) _shownPanel = panel;
+      if (panel == _OverlayPanel.info) _details ??= widget.detailsLoader();
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final scope = PlaybackSessionScope.of(context);
+    final navigation = scope?.mediaType == 'tv' ? scope?.episodeNavigation : null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -66,7 +79,22 @@ class _MediaXRayOverlayState extends State<MediaXRayOverlay> {
                     padding: EdgeInsets.only(top: 12 + playerOverlayTopInset(context)),
                     child: PointerInterceptor(
                       intercepting: !_open,
-                      child: PlayerOverlayControls(child: _XRayButton(onPressed: _toggle)),
+                      child: PlayerOverlayControls(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _XRayButton(onPressed: _toggle),
+                            if (navigation != null) ...[
+                              const SizedBox(width: 8),
+                              _OverlayPill(
+                                icon: Icons.video_library_outlined,
+                                label: DetailsTranslations.episodesButton.trOf(context),
+                                onPressed: () => _show(_OverlayPanel.episodes),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -98,7 +126,14 @@ class _MediaXRayOverlayState extends State<MediaXRayOverlay> {
                         curve: Curves.easeOutCubic,
                         child: Align(
                           alignment: Alignment.topCenter,
-                          child: _XRayPanel(item: widget.item, details: _details, onClose: _toggle),
+                          child: _shownPanel == _OverlayPanel.episodes && navigation != null
+                              ? MediaEpisodesPanel(
+                                  navigation: navigation,
+                                  currentSeason: scope?.season,
+                                  currentEpisode: scope?.episode,
+                                  onClose: () => _show(null),
+                                )
+                              : _XRayPanel(item: widget.item, details: _details, onClose: _toggle),
                         ),
                       ),
                     ),
@@ -119,6 +154,18 @@ class _XRayButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
+  Widget build(BuildContext context) =>
+      _OverlayPill(icon: Icons.people_alt_outlined, label: DetailsTranslations.castAndInfo.trOf(context), onPressed: onPressed);
+}
+
+class _OverlayPill extends StatelessWidget {
+  const _OverlayPill({required this.icon, required this.label, required this.onPressed});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
   Widget build(BuildContext context) {
     return Material(
       color: Colors.black.withValues(alpha: 0.55),
@@ -131,10 +178,10 @@ class _XRayButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.people_alt_outlined, size: 18, color: Colors.white),
+              Icon(icon, size: 18, color: Colors.white),
               const SizedBox(width: 8),
               Text(
-                DetailsTranslations.castAndInfo.trOf(context),
+                label,
                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
               ),
             ],

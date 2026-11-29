@@ -15,7 +15,7 @@ class ResourceProxy {
     this.resources = new Map();
   }
 
-  async serve(request, response, url, providerId) {
+  async serve(request, response, url, providerId, lease = this._newLease()) {
     const upstream = await this._fetchWithRetry(request, url, providerId);
     if (!upstream.ok && upstream.status !== 206) {
       await upstream.body?.cancel();
@@ -32,7 +32,7 @@ class ResourceProxy {
         'Cache-Control': 'no-store',
       });
       const session = new URL(request.url, 'http://localhost').searchParams.get('session');
-      response.end(this._rewriteManifest(body, upstream.url, providerId, session));
+      response.end(this._rewriteManifest(body, upstream.url, providerId, session, lease));
       return;
     }
 
@@ -52,47 +52,57 @@ class ResourceProxy {
       response.writeHead(404).end();
       return;
     }
-    await this.serve(request, response, resource.url, resource.providerId);
+    this._touch(resource.lease);
+    await this.serve(request, response, resource.url, resource.providerId, resource.lease);
   }
 
-  _register(url, providerId) {
+  _register(url, providerId, lease) {
     this._pruneExpired();
     if (this.resources.size >= MAX_RESOURCE_COUNT) {
       const oldestKey = this.resources.keys().next().value;
       if (oldestKey) this.resources.delete(oldestKey);
     }
     const key = randomUUID();
-    this.resources.set(key, { url, providerId, expiresAt: Date.now() + this.resourceTtlMs });
+    this.resources.set(key, { url, providerId, lease });
     return `/resource/${key}`;
   }
 
   _getResource(key) {
     const resource = this.resources.get(key);
     if (!resource) return null;
-    if (resource.expiresAt <= Date.now()) {
+    if (resource.lease.expiresAt <= Date.now()) {
       this.resources.delete(key);
       return null;
     }
     return resource;
   }
 
+  // Resources discovered through the same playlist tree share a lease, so activity on any of them keeps the rest alive.
+  _newLease() {
+    return { expiresAt: Date.now() + this.resourceTtlMs };
+  }
+
+  _touch(lease) {
+    lease.expiresAt = Date.now() + this.resourceTtlMs;
+  }
+
   _pruneExpired() {
     const now = Date.now();
     for (const [key, resource] of this.resources) {
-      if (resource.expiresAt <= now) this.resources.delete(key);
+      if (resource.lease.expiresAt <= now) this.resources.delete(key);
     }
   }
 
-  _rewriteManifest(body, manifestUrl, providerId, session = null) {
+  _rewriteManifest(body, manifestUrl, providerId, session = null, lease = this._newLease()) {
     return body.split('\n').map((line) => {
       if (!line.trim()) return line;
-      if (!line.startsWith('#')) return this._localUrl(line.trim(), manifestUrl, providerId, session);
-      return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${this._localUrl(uri, manifestUrl, providerId, session)}"`);
+      if (!line.startsWith('#')) return this._localUrl(line.trim(), manifestUrl, providerId, session, lease);
+      return line.replace(/URI="([^"]+)"/g, (_, uri) => `URI="${this._localUrl(uri, manifestUrl, providerId, session, lease)}"`);
     }).join('\n');
   }
 
-  _localUrl(uri, baseUrl, providerId, session) {
-    const path = this._register(new URL(uri, baseUrl).href, providerId);
+  _localUrl(uri, baseUrl, providerId, session, lease) {
+    const path = this._register(new URL(uri, baseUrl).href, providerId, lease);
     return session ? `${path}?session=${encodeURIComponent(session)}` : path;
   }
 

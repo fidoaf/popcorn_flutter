@@ -12,10 +12,17 @@ final class SkipSegment {
 }
 
 final class IntroDbTimestamps {
-  const IntroDbTimestamps({this.intros = const [], this.credits = const []});
+  const IntroDbTimestamps({this.intros = const [], this.recaps = const [], this.credits = const [], this.previews = const []});
 
   final List<SkipSegment> intros;
+  final List<SkipSegment> recaps;
   final List<SkipSegment> credits;
+
+  /// "Next time on…" previews, often running to the end of the media (`end == null`).
+  final List<SkipSegment> previews;
+
+  /// Every known segment, for highlighting on a seek bar.
+  List<SkipSegment> get segments => [...recaps, ...intros, ...credits, ...previews];
 
   factory IntroDbTimestamps.fromJson(Map<String, dynamic> json) {
     List<SkipSegment> segments(String key) {
@@ -44,15 +51,23 @@ final class IntroDbTimestamps {
           .toList(growable: false);
     }
 
-    return IntroDbTimestamps(intros: segments('intro'), credits: segments('credits'));
+    return IntroDbTimestamps(intros: segments('intro'), recaps: segments('recap'), credits: segments('credits'), previews: segments('preview'));
   }
 
-  SkipSegment? introAt(Duration position, Duration duration) => intros.where((segment) => segment.end != null && segment.end! <= duration && segment.contains(position)).firstOrNull;
+  SkipSegment? previewAt(Duration position) => previews.where((segment) => segment.contains(position)).firstOrNull;
+
+  SkipSegment? introAt(Duration position, Duration duration) => _skippableAt(intros, position, duration);
+
+  SkipSegment? recapAt(Duration position, Duration duration) => _skippableAt(recaps, position, duration);
+
+  static SkipSegment? _skippableAt(List<SkipSegment> segments, Duration position, Duration duration) =>
+      segments.where((segment) => segment.end != null && segment.end! <= duration && segment.contains(position)).firstOrNull;
 
   bool creditsAt(Duration position) => credits.any((segment) => segment.contains(position));
 
   bool nextEpisodeAt(Duration position, Duration duration) =>
-      creditsAt(position) || (credits.isEmpty && duration > Duration.zero && position >= Duration.zero && position <= duration && duration - position <= const Duration(seconds: 20));
+      creditsAt(position) ||
+      (credits.isEmpty && duration > Duration.zero && position >= Duration.zero && position <= duration && duration - position <= const Duration(seconds: 20));
 }
 
 Future<IntroDbTimestamps> loadIntroDbTimestamps({required int tmdbId, required Duration duration, int? season, int? episode, http.Client? client}) async {

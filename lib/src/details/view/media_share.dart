@@ -11,9 +11,6 @@ import 'package:popcorn_flutter/src/search/domain/media_item.dart';
 import 'package:popcorn_flutter/src/search/domain/media_type.dart';
 import 'package:share_plus/share_plus.dart';
 
-/// Public web deployment that resolves the in-app `#/watch/...` deep link.
-const _watchSiteBase = 'https://fidoaf.github.io/popcorn_flutter/';
-
 /// Opens the platform share sheet for [item], sharing its TMDB page link plus
 /// a direct "watch now" deep link into the Popcorn web app.
 ///
@@ -25,9 +22,7 @@ Future<void> shareMedia(BuildContext context, MediaItem item, MediaType type) as
   final url = 'https://www.themoviedb.org/$path/${item.id}';
   final overview = item.overview.trim();
   final summary = overview.isEmpty ? '' : '$overview\n';
-  final tail = item.isReleased
-      ? '${DetailsTranslations.watchNow.trOf(context)}\n$_watchSiteBase#${AppRoutes.watch(type, item.id)}'
-      : _releaseStatus(context, item);
+  final tail = item.isReleased ? '${DetailsTranslations.watchNow.trOf(context)}\n${AppRoutes.publicWatchUrl(type, item.id)}' : _releaseStatus(context, item);
   final text = '${item.title}\n$summary$url\n\n$tail';
   final box = context.findRenderObject() as RenderBox?;
   final copiedMessage = DetailsTranslations.linkCopied.trOf(context);

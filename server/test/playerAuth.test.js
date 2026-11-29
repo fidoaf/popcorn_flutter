@@ -49,7 +49,7 @@ test('bearer authorization gates APIs and playback resources, with public health
       'Access-Control-Request-Headers': 'authorization',
     } });
     assert.equal(preflight.status, 204);
-    assert.equal(preflight.headers.get('access-control-allow-headers'), 'Authorization, Range');
+    assert.equal(preflight.headers.get('access-control-allow-headers'), 'Authorization, Range, Content-Type');
   }
   for (const token of ['first-token', 'second-token']) {
     assert.equal((await fetch(`${base}/providers`, { headers: { Authorization: `Bearer ${token}` } })).status, 200);

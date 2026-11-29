@@ -19,6 +19,7 @@ function loadConfig(env = process.env) {
     demoPath: path.join(__dirname, '..', 'proxy-demo.html'),
     maxConcurrentScrapes: 1,
     apiTokens: parseTokens(env.API_TOKENS || env.AUTH_TOKEN),
+    adminTokens: parseTokens(env.ADMIN_TOKENS),
     chromePath: env.PUPPETEER_EXECUTABLE_PATH || env.CHROME_BIN || null,
     publicPaths: new Set(['/', '/health', '/favicon.ico', '/demo']),
     maxRedirects: Number(env.MAX_REDIRECTS || 5),

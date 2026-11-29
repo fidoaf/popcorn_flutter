@@ -342,17 +342,20 @@ class _RelatedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: SizedBox(
-          width: width,
-          height: height,
-          child: item.posterUrl == null
-              ? _placeholder()
-              : Image.network(item.posterUrl.toString(), width: width, height: height, fit: BoxFit.cover, errorBuilder: (context, _, _) => _placeholder()),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: item.posterUrl == null
+                ? _placeholder()
+                : Image.network(item.posterUrl.toString(), width: width, height: height, fit: BoxFit.cover, errorBuilder: (context, _, _) => _placeholder()),
+          ),
         ),
       ),
     );

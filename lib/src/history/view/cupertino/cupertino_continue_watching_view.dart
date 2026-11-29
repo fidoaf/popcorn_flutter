@@ -33,34 +33,37 @@ class CupertinoContinueWatchingView extends StatelessWidget {
           itemBuilder: (context, index) {
             final entry = entries[index];
             final item = entry.item;
-            return GestureDetector(
-              onTap: onMediaSelected == null ? null : () => onMediaSelected!(entry),
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    _Poster(url: item.posterUrl),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.textStyle.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: textTheme.tabLabelTextStyle),
-                        ],
+            return MouseRegion(
+              cursor: onMediaSelected != null ? SystemMouseCursors.click : MouseCursor.defer,
+              child: GestureDetector(
+                onTap: onMediaSelected == null ? null : () => onMediaSelected!(entry),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      _Poster(url: item.posterUrl),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.textStyle.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: textTheme.tabLabelTextStyle),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (onMediaPlay != null)
-                      CupertinoButton(padding: EdgeInsets.zero, onPressed: () => onMediaPlay!(entry), child: const Icon(CupertinoIcons.play_arrow_solid)),
-                    CupertinoButton(padding: EdgeInsets.zero, onPressed: () => controller.remove(entry.type, item.id), child: const Icon(CupertinoIcons.clear)),
-                  ],
+                      if (onMediaPlay != null)
+                        CupertinoButton(padding: EdgeInsets.zero, onPressed: () => onMediaPlay!(entry), child: const Icon(CupertinoIcons.play_arrow_solid)),
+                      CupertinoButton(padding: EdgeInsets.zero, onPressed: () => controller.remove(entry.type, item.id), child: const Icon(CupertinoIcons.clear)),
+                    ],
+                  ),
                 ),
               ),
             );

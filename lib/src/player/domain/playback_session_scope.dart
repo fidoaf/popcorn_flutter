@@ -1,5 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:popcorn_flutter/src/player/domain/playback_session.dart';
+import 'package:popcorn_flutter/src/search/domain/media_episode.dart';
+import 'package:popcorn_flutter/src/search/domain/media_season.dart';
+
+/// Lets in-player overlays browse a series and jump to another episode.
+final class EpisodeNavigation {
+  const EpisodeNavigation({required this.seasons, required this.episodes, required this.onSelected});
+
+  final Future<List<MediaSeason>> Function() seasons;
+  final Future<List<MediaEpisode>> Function(int season) episodes;
+  final void Function(int season, int episode) onSelected;
+}
 
 class PlaybackSessionScope extends InheritedWidget {
   const PlaybackSessionScope({
@@ -13,6 +24,8 @@ class PlaybackSessionScope extends InheritedWidget {
     this.episode,
     this.onNextEpisode,
     this.nextSeason,
+    this.episodeNavigation,
+    this.shareLink,
   });
 
   final PlaybackSession initial;
@@ -23,6 +36,10 @@ class PlaybackSessionScope extends InheritedWidget {
   final int? episode;
   final VoidCallback? onNextEpisode;
   final int? nextSeason;
+  final EpisodeNavigation? episodeNavigation;
+
+  /// Builds a shareable link that opens this title at the given position.
+  final String Function(Duration at)? shareLink;
 
   String get nextEpisodeLabel => season != null && nextSeason != null && nextSeason! > season! ? 'Next season' : 'Next episode';
 
@@ -52,5 +69,7 @@ class PlaybackSessionScope extends InheritedWidget {
       episode != oldWidget.episode ||
       nextSeason != oldWidget.nextSeason ||
       onNextEpisode != oldWidget.onNextEpisode ||
+      episodeNavigation != oldWidget.episodeNavigation ||
+      shareLink != oldWidget.shareLink ||
       onChanged != oldWidget.onChanged;
 }

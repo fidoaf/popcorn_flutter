@@ -99,6 +99,13 @@ class DetailsTranslations {
   /// similar to Prime Video's X-Ray.
   static const castAndInfo = Translation({AppLanguage.en: 'Cast & info', AppLanguage.es: 'Reparto e info', AppLanguage.ca: 'Repartiment i info'});
 
+  /// Label for the in-player overlay button that lists the series' episodes.
+  static const episodesButton = Translation({AppLanguage.en: 'Episodes', AppLanguage.es: 'Episodios', AppLanguage.ca: 'Episodis'});
+
+  static const nowPlaying = Translation({AppLanguage.en: 'Now playing', AppLanguage.es: 'Reproduciendo', AppLanguage.ca: 'Reproduint'});
+
+  static const notYetAired = Translation({AppLanguage.en: 'Not yet aired', AppLanguage.es: 'Aún no emitido', AppLanguage.ca: 'Encara no emès'});
+
   static const close = Translation({AppLanguage.en: 'Close', AppLanguage.es: 'Cerrar', AppLanguage.ca: 'Tanca'});
 
   static const share = Translation({AppLanguage.en: 'Share', AppLanguage.es: 'Compartir', AppLanguage.ca: 'Comparteix'});

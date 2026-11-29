@@ -148,7 +148,10 @@ class MacosMediaDetailsView extends StatelessWidget {
                         ),
                       );
                       if (!hasSeasons) return row;
-                      return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _showSeasonsSheet(context, data.seasons), child: row);
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _showSeasonsSheet(context, data.seasons), child: row),
+                      );
                     },
                   ),
                   ProductionStatusBuilder(
@@ -293,6 +296,7 @@ class _VideoTileState extends State<_VideoTile> {
   Widget build(BuildContext context) {
     final typography = MacosTheme.of(context).typography;
     return MouseRegion(
+      cursor: widget.onPlay != null ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: GestureDetector(

@@ -11,22 +11,18 @@ unchanged; its table and Realtime configuration are still required to use it.
 
 Before using notifications:
 
-1. Apply
-   [`20261015000001_web_push_subscriptions.sql`](supabase/migrations/20261015000001_web_push_subscriptions.sql)
-   in the Supabase SQL editor. Users can manage only their own subscriptions;
-   only the server-side service role can read the full recipient list.
-2. Generate a VAPID key pair locally, for example with
+1. Generate a VAPID key pair locally, for example with
    `npx web-push generate-vapid-keys`. Keep the private key secret.
-3. Set Edge Function secrets using the Supabase CLI or dashboard:
+2. Set Edge Function secrets using the Supabase CLI or dashboard:
    `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (a `mailto:` contact),
    and `PUSH_APP_URL` (the HTTPS production app URL, including its base path
    and trailing slash, e.g. `https://fidoaf.github.io/popcorn_flutter/`).
    Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
-4. Deploy with `supabase functions deploy send-push --no-verify-jwt`.
+3. Deploy with `supabase functions deploy send-push --no-verify-jwt`.
    The checked-in function configuration disables the gateway JWT check because
    the function itself verifies the bearer token with `auth.getUser` and checks
    the trusted admin role. It does **not** allow anonymous sends.
-5. Grant the role to the intended admin in the SQL editor, preserving other
+4. Grant the role to the intended admin in the SQL editor, preserving other
    metadata (replace the email):
 
    ```sql
@@ -263,8 +259,8 @@ The app is available at http://localhost:8080 and embeds the local player server
 The launch option overrides hosted `/player` providers and the server used for
 Live TV and watch-provider lookups; omitting it keeps the production
 configuration unchanged. Restart the app when changing the
-option. History still uses the configured Supabase database, so apply the
-playback column migration and sign in to test resume persistence.
+option. History still uses the configured Supabase database, so sign in to
+test resume persistence.
 
 For an Android emulator, use `http://10.0.2.2:3001` as the player URL. For a
 physical device, use your PC's LAN IP and allow access to port 3001 through the
@@ -311,7 +307,7 @@ In the Render service's **Environment** settings, set `API_TOKENS` to one or
 more comma-separated bearer tokens, then redeploy. Multiple tokens allow a
 new app token to be deployed before removing the old one. `AUTH_TOKEN` is also
 accepted as a single-token fallback. The Render blueprint prompts for
-`API_TOKENS`; do not put real tokens in source control. Use long random values
+`API_TOKENS`, `ADMIN_TOKENS` (optional), `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`; do not put real tokens in source control. Use long random values
 (for example, `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`).
 
 Set `playerServer.token=<matching-token>` in the app's environment configuration
@@ -327,6 +323,25 @@ to distribute an updated file or compile-time value.
 Use `--dart-define=PLAYER_SERVER_URL=https://your-service.onrender.com` when
 overriding the configured player host. Restart/rebuild after changing a
 compile-time value.
+
+**Admin-only settings:** `/settings` (GET and PUT) accepts only administrators:
+the signed-in user's Supabase access token is sent as the bearer token and the
+server verifies it with Supabase Auth, requiring the trusted
+`app_metadata.role = "admin"` role (see *Admin Web Push Notifications*). Set
+`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as **server** environment
+variables (on Fly.io, `fly secrets set SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=...`).
+Playback tokens receive `403`, and the endpoint is unavailable to everyone when
+neither Supabase verification nor `ADMIN_TOKENS` is configured.
+
+**Never put an administrative credential in `ENV_FILE`, `TEST_ENV_FILE`,
+`ADMIN_ENV_FILE`, `--dart-define` values or any other client build input.** The
+Pages workflow publishes those files as public web assets, so anyone could read
+it. `ADMIN_TOKENS` (comma-separated, server-side only) remains for non-browser
+callers such as `curl`; use values different from `API_TOKENS`. The bundled
+Windows server generates a per-install token in memory and uses it for both
+roles. The obsolete `playerServer.adminToken` and `PLAYER_SERVER_ADMIN_TOKEN`
+settings are ignored; remove them from your secrets and rotate any
+`ADMIN_TOKENS` value that was previously published.
 
 Radio stations appear below Live TV at the bottom of the home page. The
 authenticated `GET /radio` endpoint fetches up to 60 popular, working stations
@@ -439,41 +454,108 @@ reloads cloud history when opening playback. Changes to settings and completed
 seeks are saved immediately; normal progress is saved every five seconds and
 on pause. Completed videos resume from the beginning.
 
-Before deploying this feature, apply
-[`20261012000001_watch_history_playback_columns.sql`](supabase/migrations/20261012000001_watch_history_playback_columns.sql)
-followed by
-[`20261012000002_watch_history_resume_only.sql`](supabase/migrations/20261012000002_watch_history_resume_only.sql)
-to the existing Supabase database, then deploy both the Flutter app and the
-player server. The existing profile-scoped RLS policies and unique key on
+Deploy both the Flutter app and the player server. The existing profile-scoped RLS policies and unique key on
 `(profile_id, media_type, media_id)` are required. No Realtime publication is
 needed. History writes update one title rather than replacing the entire list.
 
 Playback settings use individual columns: `playback_provider`, `playback_source`,
 `audio_language`, `subtitle_selection`, `subtitle_delay_seconds`, and `position_seconds`. Position is a
 nonnegative, finite number of seconds. A null subtitle selection means no saved
-choice; an empty string means subtitles are off. The follow-up migration copies
-existing JSONB snapshots into these columns and drops the `playback` column.
-Skip migrations that have already been applied. Older app versions that write
+choice; an empty string means subtitles are off. Older app versions that write
 removed columns must be upgraded as well.
 
-Apply [`20261018000001_watch_history_subtitle_delay.sql`](supabase/migrations/20261018000001_watch_history_subtitle_delay.sql)
-before deploying subtitle timing persistence. The signed offset is saved with
-the language and subtitle selection for each profile and title, including
+The signed subtitle offset is saved with the language and subtitle selection for each profile and title, including
 half-second adjustments. Positive values delay subtitles; negative values
 advance them. Existing entries default to zero. Both the native and hosted
 players restore the offset on resume and carry it forward with language
 preferences when moving to another episode.
 
 History stores only ownership, media identity, episode, playback settings,
-position, and timestamp. The resume-only migration removes `title`, `overview`,
-`poster_url`, `release_date`, and `vote_average` without removing history rows.
-Display metadata is loaded from the catalog and cached in memory by media type
+position, and timestamp. Display metadata is loaded from the catalog and cached in memory by media type
 and ID. If the catalog is unavailable, entries still retain their resume state
 and display their media ID until a later lookup succeeds.
 
-The server player's gear, at the right end of the bottom status bar, opens provider, source, language, quality,
-and subtitle settings. Redirect-only providers stay embedded inside this shell
-so the provider selector remains available. Their language and subtitle
+The server player replaces the browser's native video controls with its own
+control bar below the video: a seek slider, play/pause, **10 seconds back /
+forward**, mute and volume, elapsed / total time, and on the right **Next
+episode**, the playback settings buttons **Provider & source**, **Language &
+subtitles** (including subtitle timing), **Quality** and **Playback speed**
+(0.5×–2×, kept across source switches), plus **Picture-in-picture** (where the
+browser supports it) and **Fullscreen**. Clicking the picture plays/pauses (or
+closes an open settings panel) and double-clicking toggles fullscreen.
+Opening one settings panel closes the others. Below 1280 px wide the labelled
+buttons collapse to icons, and below 600 px the volume slider is hidden.
+
+The seek bar shows the buffered range, highlights known recap, intro and credits
+segments from IntroDB, and previews the target time on hover together with a
+**thumbnail** of that moment (decoded from a hidden, muted, lowest-quality copy
+of the stream that is only loaded once the viewer hovers the seek bar). The
+**Quality** panel also offers a **Picture** setting (Fit, Fill/crop to remove
+black bars, Stretch; remembered, `Z` cycles it) and the **Playback** panel adds
+a **Sleep timer** (end of this video, which also turns off next-episode autoplay,
+or 15–90 minutes of wall-clock time); the speed button shows ☾ while it is set.
+On touch screens a tap toggles the controls, double-tapping the left or right
+third seeks 10 seconds back or forward (repeated taps keep seeking), double-tapping
+the centre toggles fullscreen, and swiping vertically on the right or left
+half adjusts volume or brightness while a horizontal swipe scrubs (up to two
+minutes across the full width). Clicking the time
+display switches between elapsed and remaining time. The **Language & subtitles**
+panel also offers an **Audio track** selector when the stream has several audio
+tracks, and subtitle **size**, **background** and **position** (Raised lifts them
+higher). The hosted player draws subtitles in its own overlay (text tracks stay in
+the browser's hidden mode and only supply cue timing), because native cues are
+pinned to the bottom of the video box, under the overlaid fullscreen control bar.
+The overlay understands WebVTT/SRT markup (`<i>`, `<b>`, `<u>`, `<s>`,
+`<font color>`, `<c.yellow>`) and the common ASS/SSA override tags that converted
+subtitles carry: positions on the numeric-keypad grid (`{\an1}`–`{\an9}` and legacy
+`{\a…}`, e.g. `{\an8}` for top centre), `\i`, `\b`, `\u`, `\s`, `\c`/`\1c` colours,
+`\r`, and the `\N`, `\n`, `\h` escapes. Effects it cannot reproduce (`\pos`,
+`\move`, `\frz`, `\fad`, `\blur`, fonts, borders, alpha) are removed rather than
+shown as text. media_kit converts the same tags in downloaded or uploaded
+subtitles to WebVTT italics/bold/underline and line breaks and strips the rest.
+In fullscreen the subtitles sit just above the control bar while it is visible
+and return to the bottom when it hides; media_kit does the same whenever its
+overlaid controls are shown. The last audible volume, subtitle appearance and the
+time format are remembered in the browser's local storage; mute is not, so muting
+(or dragging the volume to zero) keeps the previous level and every video starts
+with sound at it. The player
+publishes title, play/pause, seek and next-episode actions to the Media Session
+API (media keys, OS media overlays and lock screens). A **Cast** button appears
+when the browser's Remote Playback API (Chromecast in Chrome, AirPlay in Safari)
+reports an available device for the current source; Chrome cannot cast
+hls.js/Media Source streams, so most HLS sources won't offer it there.
+
+Keyboard shortcuts (active once playback has started; ignored while a form control
+or slider has focus or a settings panel is open):
+
+| Key | Action |
+| --- | --- |
+| Space / K | Play / pause |
+| Left / J, Right / L | Back / forward 10 seconds |
+| Up / Down | Volume up / down 5% |
+| M | Mute / unmute |
+| F | Fullscreen |
+| 0–9 | Jump to 0–90% of the video |
+| Z | Cycle picture fit (Fit / Fill / Stretch) |
+| , / . | Previous / next frame (pauses playback) |
+| Shift + , / Shift + . (`<` / `>`) | Slower / faster playback |
+
+The **Playback** panel also has **frame back / forward** buttons, a **Screenshot**
+button that saves the current frame as a PNG named after the title and time
+(cross-origin sources that don't allow CORS cannot be captured), and, when the app
+supplies a public link, **Share this moment**, which copies a
+`https://fidoaf.github.io/popcorn_flutter/#/watch/...&t=<seconds>` link; opening it
+starts playback at that time (the `t=` value overrides the saved resume position).
+The **Language & subtitles** panel offers **Audio sync** in 50 ms steps up to
+2 seconds. The browser can only hold the sound back (Web Audio delay), so use it
+when the voice comes before the picture; it is hidden for embedded providers.
+
+Playback controls stay usable while buffering
+and are hidden until the user starts playback or after a fatal error. Status
+messages (connecting, errors and **Retry**) appear inline in the bar rather than
+in a separate row, and progress messages such as "Ready to play" clear once
+playback has started. Redirect-only providers stay embedded inside this shell
+so the provider selector remains available; their bar shows only the settings buttons, and the Quality button is hidden. Their language and subtitle
 preferences are forwarded through the configured embed URL; actual support
 depends on the provider. Source and quality selection remain inside the
 external player when it does not expose a track API. Sites that block framing
@@ -492,7 +574,12 @@ successful write. Abrupt termination may lose the latest few seconds.
 The hosted HTML player and media_kit player use the free
 [IntroDB API v4](https://theintrodb.org/docs) to display floating **Skip intro**
 buttons during known intro segments and **Next episode** buttons during
-credits. If credits timestamps are unavailable, Next episode appears during the
+credits. The hosted player also shows **Skip recap** during IntroDB recap
+segments. Both players show **Skip preview** during "next time on…" preview
+segments (when the preview runs to the end, it advances to the next episode if
+there is one) and a **Watch credits** button beside the Next episode prompt that
+hides it and cancels autoplay and the end-of-video advance for that episode.
+If credits timestamps are unavailable, Next episode appears during the
 last 20 seconds of a TV episode, provided a released next episode exists.
 Requests include the media ID, season/episode, and actual video
 duration in milliseconds to identify the release. No IntroDB API key is needed.
@@ -511,6 +598,19 @@ The button reads **Next season** when the target is in a later season, and
 **Next episode** when it is in the current season.
 Advancing replaces the current watch route, including its browser history
 entry, so Back returns directly to the page that opened playback.
+Besides the floating button near the end, both players offer a permanent
+**Next episode** / **Next season** toolbar button whenever a verified next
+episode exists, so viewers can advance at any point.
+While watching a series, an **Episodes** button next to **Cast & info** opens an
+in-player episode list (seasons as chips, specials last, with stills, runtime
+and synopsis). The current episode is marked **Now playing**, unaired episodes
+are disabled, and choosing another one replaces the watch route after the
+current progress is saved, in both the hosted and media_kit players.
+In the hosted player, when the floating Next episode button appears a
+"Next episode in 10 s" countdown starts (it pauses with playback and resets if
+the viewer seeks back out of the credits); **Cancel** stops autoplay for the
+current episode. Reaching the end of the video advances immediately unless
+autoplay was cancelled.
 Advancing starts the next episode at zero while retaining playback preferences
 and updating watch history. The hosted next-episode action requires the app
 to supply the verified next season/episode. Missing intro timestamps hide
@@ -519,12 +619,39 @@ reported without stopping playback.
 External provider iframes without a playback/seek API cannot use these controls.
 
 The hosted player's **Fullscreen** / **Exit fullscreen** button expands the
-whole player container, keeping Skip intro and Next episode visible and
-clickable above the video controls. During fullscreen playback, Exit fullscreen
-fades after three seconds of inactivity and reappears on pointer movement,
-touch, or keyboard interaction. It remains visible while paused or keyboard-focused;
-the skip buttons are unaffected. The video-only fullscreen shortcut is
-hidden where the browser supports it. media_kit keeps the buttons in its
+whole player container, keeping Skip intro, Next episode and the control bar
+available. In fullscreen the control bar overlays the bottom of the picture.
+In both fullscreen and windowed playback the bar and the mouse cursor hide
+after three seconds of inactivity while the video is playing, and reappear on pointer movement,
+touch, or keyboard interaction. It remains visible while paused, keyboard-focused, or while a settings panel is open;
+the skip buttons are unaffected.
+
+media_kit offers 10-second seeking through its centre and bottom-bar
+buttons. Its bottom bar also has **Language & subtitles** (audio tracks,
+subtitles, subtitle size/background/position and timing), **Quality** and a
+**playback speed** button (0.5×–2×); narrow bars drop the duplicate
+seek buttons and volume slider. It mirrors the hosted player's other features:
+seek bar with buffered range, hover time preview and IntroDB recap/intro/credits
+markers; tap the time to switch to remaining time; **Skip recap**; the
+10-second next-episode countdown with **Cancel** (and immediate advance at the
+end); a mouse click toggles playback and a double click toggles fullscreen; the
+pointer hides with the controls; and the same keyboard shortcuts as the hosted
+player (including `Z`). It also offers seek-bar **thumbnails** on hover (from a
+second, muted media_kit player that opens the stream at its lowest HLS bitrate
+without audio and uses fast keyframe seeks), the **Picture** fit setting in the
+Quality sheet, the **Sleep timer** in the speed sheet, and the same touch
+gestures: tap toggles the controls, double-tap the left/right third seeks 10
+seconds, double-tap the centre toggles fullscreen, and swipes adjust volume
+(right), brightness (left) or scrub (horizontal). The last audible volume, subtitle
+appearance, picture fit and the time format persist through `shared_preferences`
+(mute is not remembered, as in the hosted player).
+The Language sheet adds **Audio sync** (mpv `audio-delay`, ±2 s in 50 ms steps, so
+it can also play the sound earlier), `,` / `.` step frames with mpv's frame
+stepping, and the speed sheet has **Frame** buttons plus **This moment**:
+**Screenshot** (saved through a file dialog, or shared on mobile) and **Share**
+(copies the same `t=` watch link to the clipboard).
+Picture-in-picture, Media Session/OS media controls and casting are not
+available in the media_kit player. media_kit keeps the buttons in its
 fullscreen window too. Browsers limited to native video-only fullscreen
 (such as older iOS versions) cannot display HTML overlays there; use inline
 playback for these buttons on those browsers.

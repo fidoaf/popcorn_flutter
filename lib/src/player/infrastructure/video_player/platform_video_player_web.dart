@@ -55,7 +55,7 @@ final class WebVideoPlayer extends VideoPlayer {
     if (!_registered.add(viewType)) return;
     ui_web.platformViewRegistry.registerViewFactory(viewType, (int viewId) {
       final iframe = web.HTMLIFrameElement()
-        ..allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture'
+        ..allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture; clipboard-write'
         ..allowFullscreen = true
         ..referrerPolicy = 'strict-origin-when-cross-origin';
       iframe.style

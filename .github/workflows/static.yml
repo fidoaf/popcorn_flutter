@@ -113,6 +113,10 @@ jobs:
                   if not value:
                       print(f"::error::{secret} must contain a non-empty {key} entry for {build}. Supply the complete app.env, not only playerServer.token.")
                       failed = True
+              for key in values:
+                  if "admin" in key.lower() and "token" in key.lower():
+                      print(f"::error::{secret} must not contain {key}: app.env is published as a public web asset. Keep admin credentials on the server.")
+                      failed = True
           if failed:
               sys.exit(1)
           PY

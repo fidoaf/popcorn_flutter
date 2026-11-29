@@ -208,6 +208,7 @@ class _MediaResultTileState extends State<_MediaResultTile> {
     final typography = MacosTheme.of(context).typography;
 
     return MouseRegion(
+      cursor: widget.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hovering = true),
       onExit: (_) => setState(() => _hovering = false),
       child: GestureDetector(

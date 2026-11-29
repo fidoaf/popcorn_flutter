@@ -147,7 +147,10 @@ class CupertinoMediaDetailsView extends StatelessWidget {
                         ),
                       );
                       if (!hasSeasons) return row;
-                      return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _showSeasonsSheet(context, data.seasons), child: row);
+                      return MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _showSeasonsSheet(context, data.seasons), child: row),
+                      );
                     },
                   ),
                   ProductionStatusBuilder(
@@ -206,24 +209,27 @@ class CupertinoMediaDetailsView extends StatelessWidget {
         VideosListBuilder(
           videos: videos,
           headerBuilder: (context) => Text(DetailsTranslations.videos.trOf(context), style: textTheme.navTitleTextStyle),
-          tileBuilder: (context, video) => GestureDetector(
-            onTap: onVideoPlay == null ? null : () => onVideoPlay!(video),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  const Icon(CupertinoIcons.play_circle, size: 24),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(video.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.textStyle),
-                        Text(video.type, style: textTheme.tabLabelTextStyle),
-                      ],
+          tileBuilder: (context, video) => MouseRegion(
+            cursor: onVideoPlay != null ? SystemMouseCursors.click : MouseCursor.defer,
+            child: GestureDetector(
+              onTap: onVideoPlay == null ? null : () => onVideoPlay!(video),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(CupertinoIcons.play_circle, size: 24),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(video.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.textStyle),
+                          Text(video.type, style: textTheme.tabLabelTextStyle),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

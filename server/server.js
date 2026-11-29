@@ -43,6 +43,8 @@ function createServer(initialMedia = null, dependencies = {}) {
     subtitleRefs: dependencies.subtitleRefs,
     fetchImpl: dependencies.fetchImpl,
     apiTokens: dependencies.apiTokens,
+    adminTokens: dependencies.adminTokens,
+    adminVerifier: dependencies.adminVerifier,
     auth: dependencies.auth,
     radioCatalog: dependencies.radioCatalog,
   });

@@ -32,27 +32,30 @@ class CupertinoFavoritesView extends StatelessWidget {
             final item = favorite.item;
             final year = item.releaseDate?.year;
             final subtitle = year == null ? item.overview : '$year \u00b7 ${item.overview}';
-            return GestureDetector(
-              onTap: onMediaSelected == null ? null : () => onMediaSelected!(favorite),
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    _Poster(url: item.posterUrl),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.textStyle.copyWith(fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 2),
-                          Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: textTheme.tabLabelTextStyle),
-                        ],
+            return MouseRegion(
+              cursor: onMediaSelected != null ? SystemMouseCursors.click : MouseCursor.defer,
+              child: GestureDetector(
+                onTap: onMediaSelected == null ? null : () => onMediaSelected!(favorite),
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      _Poster(url: item.posterUrl),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: textTheme.textStyle.copyWith(fontWeight: FontWeight.w600)),
+                            const SizedBox(height: 2),
+                            Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: textTheme.tabLabelTextStyle),
+                          ],
+                        ),
                       ),
-                    ),
-                    CupertinoFavoriteButton(controller: controller, favorite: favorite),
-                  ],
+                      CupertinoFavoriteButton(controller: controller, favorite: favorite),
+                    ],
+                  ),
                 ),
               ),
             );

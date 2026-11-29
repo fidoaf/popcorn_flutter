@@ -5,6 +5,35 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0]
+
+### Added
+- Video players can skip 10 seconds back or forward (hosted player control bar buttons and Left/Right arrow keys; media_kit bottom bar).
+- A permanent Next episode / Next season button in both players whenever a verified next episode exists.
+- Hosted player: playback speed (0.5×–2×), picture-in-picture, click-to-pause and double-click fullscreen on the picture, and YouTube-style shortcuts (F, M, Up/Down volume, J/L, 0–9, `<`/`>`).
+- Hosted player: seek bar with buffered range, hover time preview and IntroDB segment markers; elapsed/remaining time toggle; Skip recap; a 10-second next-episode autoplay countdown with Cancel (and immediate advance at the end); remembered volume (the last audible level; every video starts unmuted) and time format; audio track selection; subtitle size, background and position; Media Session integration; and a Cast/AirPlay button when the browser reports a device.
+- media_kit player: playback speed, seek-bar hover preview and segment markers, remaining-time toggle, Skip recap, next-episode autoplay countdown, click-to-pause/double-click fullscreen, hidden idle cursor, the hosted player's keyboard shortcuts, subtitle size/background/position, and remembered volume (last audible level, never muted on start), subtitle and time preferences.
+- Both players: seek-bar thumbnail previews, touch gestures (double-tap left/right to seek, double-tap centre for fullscreen, swipe for volume, brightness and scrubbing), Fit / Fill / Stretch picture modes (`Z` to cycle, remembered), and a sleep timer (end of video or 15–90 minutes).
+- An in-player **Episodes** picker next to Cast & info lists the series' seasons and episodes and jumps to the chosen one.
+- Both players: **Skip preview** during IntroDB "next time on…" segments and **Watch credits** to dismiss the next-episode prompt and autoplay; audio sync (audio delay in 50 ms steps, in the Language & subtitles panel); frame-by-frame stepping (`,` / `.` while paused, and buttons in the speed/Playback panel); **Screenshot** of the current frame as a PNG; and **Share this moment**, which copies a public watch link with `t=` so the app opens playback at that time.
+- Clickable cards, rows and buttons on desktop and web show a pointer cursor.
+
+### Changed
+- The hosted player's control bar and cursor now also auto-hide during windowed playback, not only in fullscreen.
+- The hosted player replaces the browser's native video controls with its own control bar (seek slider, play/pause, ±10 s, volume, time, next episode, settings and fullscreen); the bar stays usable in fullscreen and while buffering, and Space/K toggles playback.
+- The hosted player's single settings gear is replaced by separate **Provider & source**, **Language & subtitles** and **Quality** buttons in that control bar; media_kit splits its menus into **Language & subtitles** and **Quality**.
+- The server `/settings` endpoint now requires an administrator: the app sends the signed-in user's Supabase session, which the server verifies for the trusted `admin` role (set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the server). Playback tokens receive `403`. `ADMIN_TOKENS` remains server-side only; `playerServer.adminToken` is no longer read, so no admin secret is published with web builds.
+- media_kit stream racing picks the first source that validates instead of waiting for a higher-ranked one.
+- The Pages workflow rejects app environment secrets that contain admin tokens, and the web build scripts abort when a Flutter build fails.
+
+### Fixed
+- Saving favorites reconciles rows (insert, reorder, then delete) and serializes concurrent saves, so a failed save no longer clears existing favorites.
+- media_kit player: unmuting restores the previous volume instead of staying silent.
+- Subtitles no longer render underneath the player controls: the hosted player now draws them in its own overlay and lifts them above the control bar while it is shown in fullscreen (multi-line cues included); media_kit lifts them whenever its controls are visible.
+- ASS/SSA override tags in subtitles (e.g. `{\an8}`, `{\i1}`, `\N`) are no longer shown as text: the hosted player honours positions, italic/bold/underline/strikeout and colours and drops unsupported effects; media_kit converts the basic styles and strips the rest.
+- Long HLS playback no longer loses proxied segments: resources from the same playlist share a lease that is renewed on every request.
+- Concurrent scrapes share a single Chromium launch instead of starting several browsers.
+
 ## [1.10.10]
 
 ### Changed

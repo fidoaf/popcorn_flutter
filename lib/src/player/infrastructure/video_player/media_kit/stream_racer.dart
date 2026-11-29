@@ -19,8 +19,7 @@ final class StreamCandidate {
 
 /// Picks the fastest working stream from a set of [StreamCandidate]s, mirroring
 /// the reference HTML player's latency race: every candidate is probed in
-/// parallel and the first one that validates wins. Candidates keep their input
-/// order as a tie-breaker so a preferred source is favoured on equal footing.
+/// parallel and the first one that validates wins, regardless of its rank.
 abstract final class StreamRacer {
   const StreamRacer._();
 
@@ -35,25 +34,15 @@ abstract final class StreamRacer {
 
     final completer = Completer<StreamCandidate?>();
     var pending = candidates.length;
-    // Lower index wins ties, so track the best validated candidate seen so far.
-    var bestIndex = candidates.length;
-    StreamCandidate? best;
 
-    void settle() {
-      if (!completer.isCompleted) completer.complete(best);
-    }
-
-    for (var i = 0; i < candidates.length; i++) {
-      final index = i;
-      final candidate = candidates[index];
+    for (final candidate in candidates) {
       _probe(candidate).then((ok) {
-        if (ok && index < bestIndex) {
-          bestIndex = index;
-          best = candidate;
-          // The first-ranked candidate can never be beaten; finish immediately.
-          if (index == 0) settle();
+        if (completer.isCompleted) return;
+        if (ok) {
+          completer.complete(candidate);
+        } else if (--pending == 0) {
+          completer.complete(null);
         }
-        if (--pending == 0) settle();
       });
     }
 

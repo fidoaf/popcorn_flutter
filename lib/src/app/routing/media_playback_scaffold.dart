@@ -57,6 +57,18 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
   int _generation = 0;
   Future<void> _lastSave = Future.value();
   bool _advancing = false;
+  Duration? _routeStartAt;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A shared "watch at this moment" link carries `t=` seconds in the route.
+    try {
+      _routeStartAt = AppRoutes.startAtOf(GoRouterState.of(context).uri);
+    } catch (_) {
+      _routeStartAt = null;
+    }
+  }
 
   @override
   void didUpdateWidget(MediaPlaybackScaffold oldWidget) {
@@ -120,6 +132,17 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
             subtitles: playback?.subtitles,
             subtitleDelaySeconds: playback?.subtitleDelaySeconds ?? 0,
           );
+    final sharedStart = _routeStartAt;
+    if (sharedStart != null) {
+      _initialSession = PlaybackSession(
+        provider: _initialSession.provider,
+        source: _initialSession.source,
+        language: _initialSession.language,
+        subtitles: _initialSession.subtitles,
+        subtitleDelaySeconds: _initialSession.subtitleDelaySeconds,
+        positionSeconds: sharedStart.inSeconds.toDouble(),
+      );
+    }
     _season = resolvedSeason;
     _episode = resolvedEpisode;
     _item = item;
@@ -153,6 +176,7 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
         query['nextSeason'] = '${next.$1}';
         query['nextEpisode'] = '${next.$2}';
       }
+      query['shareUrl'] = AppRoutes.publicWatchUrl(type, item.id, season: resolvedSeason, episode: resolvedEpisode);
     }
     setState(() {
       _source = MediaSource(
@@ -251,6 +275,8 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
       episode: _episode,
       onNextEpisode: _nextEpisode == null ? null : () => _advance(source),
       nextSeason: _nextEpisode?.$1,
+      episodeNavigation: widget.type == MediaType.tv ? _episodeNavigation : null,
+      shareLink: _shareLink,
       child: PlayerControlsScope(
         key: ObjectKey(source),
         enabled: !kIsWeb && defaultTargetPlatform == TargetPlatform.windows,
@@ -299,20 +325,34 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
     );
   }
 
-  Future<void> _advance(MediaSource source) async {
+  Future<void> _advance(MediaSource source) => _goToEpisode(source, _nextEpisode!);
+
+  /// Replaces the watch route with [target] once pending history saves finish.
+  Future<void> _goToEpisode(MediaSource source, (int, int) target) async {
     if (_advancing || !identical(source, _source) || _profileId != widget.services.profileController.activeProfileId) return;
     _advancing = true;
     await _lastSave;
     if (mounted && identical(source, _source) && _profileId == widget.services.profileController.activeProfileId) {
-      final next = _nextEpisode!;
       setState(() => _source = null);
       Router.neglect(context, () {
         GoRouter.of(context).replace(
-          AppRoutes.watch(widget.type, widget.id, season: next.$1, episode: next.$2),
+          AppRoutes.watch(widget.type, widget.id, season: target.$1, episode: target.$2),
           extra: _item,
         );
       });
     }
     _advancing = false;
   }
+
+  String _shareLink(Duration at) => AppRoutes.publicWatchUrl(widget.type, widget.id, season: _season, episode: _episode, at: at);
+
+  late final EpisodeNavigation _episodeNavigation = EpisodeNavigation(
+    seasons: () async => (await widget.services.repository.details(widget.id, MediaType.tv)).seasons,
+    episodes: (season) => widget.services.repository.episodes(widget.id, season),
+    onSelected: (season, episode) {
+      final source = _source;
+      if (source == null || (season == _season && episode == _episode)) return;
+      _goToEpisode(source, (season, episode));
+    },
+  );
 }

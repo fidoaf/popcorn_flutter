@@ -33,6 +33,38 @@ void main() {
     expect(scope(1).updateShouldNotify(scope(1)), isFalse);
   });
 
+  test('IntroDB recaps are parsed, skippable only with a known end, and listed with every segment', () {
+    final timestamps = IntroDbTimestamps.fromJson({
+      'recap': [
+        {'start_ms': null, 'end_ms': 15000},
+        {'start_ms': 40000, 'end_ms': null},
+      ],
+      'intro': [
+        {'start_ms': 20000, 'end_ms': 30000},
+      ],
+      'credits': [
+        {'start_ms': 90000, 'end_ms': null},
+      ],
+    });
+    const duration = Duration(seconds: 100);
+    expect(timestamps.recapAt(const Duration(seconds: 5), duration)?.end, const Duration(seconds: 15));
+    expect(timestamps.recapAt(const Duration(seconds: 15), duration), isNull);
+    expect(timestamps.recapAt(const Duration(seconds: 45), duration), isNull);
+    expect(timestamps.introAt(const Duration(seconds: 25), duration)?.end, const Duration(seconds: 30));
+    expect(timestamps.segments.map((segment) => segment.start.inSeconds), [0, 40, 20, 90]);
+  });
+
+  test('IntroDB previews are parsed, open-ended to the end of media, and listed with every segment', () {
+    final timestamps = IntroDbTimestamps.fromJson({
+      'preview': [
+        {'start_ms': 95000, 'end_ms': null},
+      ],
+    });
+    expect(timestamps.previewAt(const Duration(seconds: 94)), isNull);
+    expect(timestamps.previewAt(const Duration(seconds: 97))?.end, isNull);
+    expect(timestamps.segments.map((segment) => segment.start.inSeconds), [95]);
+  });
+
   test('next episode falls back to the final 20 seconds only without credits timestamps', () {
     const missing = IntroDbTimestamps();
     const duration = Duration(seconds: 100);
@@ -119,7 +151,10 @@ void main() {
   test('missing timestamps are normal, API and malformed response failures are explicit', () async {
     final missing = await loadIntroDbTimestamps(tmdbId: 42, duration: const Duration(minutes: 1), client: MockClient((_) async => http.Response('', 404)));
     expect(missing.intros, isEmpty);
-    await expectLater(loadIntroDbTimestamps(tmdbId: 42, duration: const Duration(minutes: 1), client: MockClient((_) async => http.Response('', 503))), throwsA(isA<http.ClientException>()));
+    await expectLater(
+      loadIntroDbTimestamps(tmdbId: 42, duration: const Duration(minutes: 1), client: MockClient((_) async => http.Response('', 503))),
+      throwsA(isA<http.ClientException>()),
+    );
     expect(() => IntroDbTimestamps.fromJson({'intro': 'nope'}), throwsFormatException);
   });
 

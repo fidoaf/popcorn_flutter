@@ -61,6 +61,9 @@ void main() {
       tester.widget<Text>(find.text(title)).overflow,
       TextOverflow.ellipsis,
     );
+    // macos_window_utils schedules zero-duration timers on build that crash
+    // if they fire after the widget is unmounted, so drain them first.
+    await tester.pump(Duration.zero);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 1));
     debugDefaultTargetPlatformOverride = null;

@@ -79,6 +79,7 @@ final class WindowsLocalServer {
           'PORT': '$port',
           'HOST': '127.0.0.1',
           'API_TOKENS': token,
+          'ADMIN_TOKENS': token,
           'POPCORN_MANAGED_SERVER': '1',
           'PUPPETEER_EXECUTABLE_PATH': chrome.path,
           'NODE_ENV': 'production',

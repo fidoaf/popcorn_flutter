@@ -168,13 +168,13 @@ void main() {
         home: Scaffold(body: RadioSection(controller: controller)),
       ),
     );
-    expect(find.text('Radio stations'), findsOneWidget);
+    expect(find.text('Live radio'), findsOneWidget);
     expect(find.text('Radio stations are unavailable right now.'), findsOneWidget);
     failed = false;
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('No radio stations are available.'), findsOneWidget);
-    for (final entry in [('es', 'Emisoras de radio'), ('ca', 'Emissores de ràdio')]) {
+    for (final entry in [('es', 'Radio en directo'), ('ca', 'Ràdio en directe')]) {
       await tester.pumpWidget(
         MaterialApp(
           locale: Locale(entry.$1),

@@ -150,7 +150,10 @@ class _SeasonTileState extends State<_SeasonTile> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GestureDetector(behavior: HitTestBehavior.opaque, onTap: _expandable ? _toggle : null, child: header),
+          MouseRegion(
+            cursor: _expandable ? SystemMouseCursors.click : MouseCursor.defer,
+            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _expandable ? _toggle : null, child: header),
+          ),
           if (_expanded) Padding(padding: const EdgeInsets.only(top: 12), child: _episodesSection(context, subtitleColor)),
         ],
       ),
@@ -327,10 +330,13 @@ class _PlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: CustomPaint(size: const Size.square(_size), painter: _PlayPainter(const Color(0xFFE50914))),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: CustomPaint(size: const Size.square(_size), painter: _PlayPainter(const Color(0xFFE50914))),
+      ),
     );
   }
 }
