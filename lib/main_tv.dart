@@ -377,8 +377,8 @@ class _PopcornTvAppState extends State<_PopcornTvApp> {
             AppRoutes.watch(
               entry.type,
               entry.item.id,
-              season: entry.season,
-              episode: entry.episode,
+              season: entry.resumeSeason,
+              episode: entry.resumeEpisode,
             ),
             extra: entry.item,
           ),
@@ -626,8 +626,8 @@ class _TvHomeView extends StatelessWidget {
                   AppRoutes.watch(
                     entry.type,
                     entry.item.id,
-                    season: entry.season,
-                    episode: entry.episode,
+                    season: entry.resumeSeason,
+                    episode: entry.resumeEpisode,
                   ),
                   extra: entry.item,
                 ),

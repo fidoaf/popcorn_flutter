@@ -138,6 +138,7 @@ final class InappwebviewVideoPlayer extends VideoPlayer {
           // Let the embedded player start/handle media without a prior gesture.
           mediaPlaybackRequiresUserGesture: false,
           allowsInlineMediaPlayback: true,
+          allowsPictureInPictureMediaPlayback: true,
           // Required so [shouldOverrideUrlLoading] is invoked and can veto
           // top-level navigations away from the provided URL.
           useShouldOverrideUrlLoading: true,

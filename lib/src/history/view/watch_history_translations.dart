@@ -18,4 +18,8 @@ class WatchHistoryTranslations {
     AppLanguage.es: 'Quitar de seguir viendo',
     AppLanguage.ca: 'Treu de continua mirant',
   });
+
+  static const watched = Translation({AppLanguage.en: 'Watched', AppLanguage.es: 'Vista', AppLanguage.ca: 'Vista'});
+
+  static const markAsWatched = Translation({AppLanguage.en: 'Mark as watched', AppLanguage.es: 'Marcar como vista', AppLanguage.ca: 'Marca com a vista'});
 }

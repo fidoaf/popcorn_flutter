@@ -358,8 +358,8 @@ class _PopcornAndroidAppState extends State<_PopcornAndroidApp> {
             AppRoutes.watch(
               entry.type,
               entry.item.id,
-              season: entry.season,
-              episode: entry.episode,
+              season: entry.resumeSeason,
+              episode: entry.resumeEpisode,
             ),
             extra: entry.item,
           ),
@@ -577,8 +577,8 @@ class _AndroidHomeView extends StatelessWidget {
                   AppRoutes.watch(
                     entry.type,
                     entry.item.id,
-                    season: entry.season,
-                    episode: entry.episode,
+                    season: entry.resumeSeason,
+                    episode: entry.resumeEpisode,
                   ),
                   extra: entry.item,
                 ),

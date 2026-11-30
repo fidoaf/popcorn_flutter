@@ -258,6 +258,9 @@ class _MediaKitPlayerState extends State<_MediaKitPlayer> {
         setState(() => _position = value);
         _maybeSavePosition(value);
         _updateAutoplay();
+        if (_hasStartedPlayback && (PlaybackSessionScope.isWatchedPosition(value, _duration) || _timestamps.creditsAt(value))) {
+          _sessionScope?.onWatched?.call();
+        }
         if (DateTime.now().difference(_lastReported) >= const Duration(seconds: 5)) _reportSession();
       }),
       stream.duration.listen((value) {
@@ -294,6 +297,7 @@ class _MediaKitPlayerState extends State<_MediaKitPlayer> {
         if (done) {
           ResumeStore.clear(_resumeId);
           _reportSession(position: Duration.zero);
+          if (_hasStartedPlayback) _sessionScope?.onWatched?.call();
           if (_sleepAtEnd) {
             _sleepNow();
           } else {

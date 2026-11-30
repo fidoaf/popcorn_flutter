@@ -26,7 +26,16 @@ class PlaybackSessionScope extends InheritedWidget {
     this.nextSeason,
     this.episodeNavigation,
     this.shareLink,
+    this.onWatched,
   });
+
+  /// Fraction of the runtime after which a video counts as watched, even if
+  /// the viewer leaves during the end credits.
+  static const watchedFraction = 0.9;
+
+  /// Whether [position] is far enough into [duration] to count as watched.
+  static bool isWatchedPosition(Duration position, Duration duration) =>
+      duration > Duration.zero && position.inMilliseconds >= duration.inMilliseconds * watchedFraction;
 
   final PlaybackSession initial;
   final ValueChanged<PlaybackSession> onChanged;
@@ -41,6 +50,10 @@ class PlaybackSessionScope extends InheritedWidget {
   /// Builds a shareable link that opens this title at the given position.
   final String Function(Duration at)? shareLink;
 
+  /// Called when the current video has been watched to the end (or past
+  /// [watchedFraction]). May fire more than once per video.
+  final VoidCallback? onWatched;
+
   String get nextEpisodeLabel => season != null && nextSeason != null && nextSeason! > season! ? 'Next season' : 'Next episode';
 
   static PlaybackSessionScope? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PlaybackSessionScope>();
@@ -53,7 +66,16 @@ class PlaybackSessionScope extends InheritedWidget {
     if (media['id'].toString() != mediaId.toString() || media['type'] != mediaType) return;
     if (mediaType == 'tv' && (media['season'].toString() != season.toString() || media['episode'].toString() != episode.toString())) return;
     try {
-      onChanged(PlaybackSession.fromJson(Map<String, dynamic>.from(session)));
+      final playback = PlaybackSession.fromJson(Map<String, dynamic>.from(session));
+      final duration = session['durationSeconds'];
+      final watched =
+          message['type'] == 'popcorn:next' ||
+          message['event'] == 'ended' ||
+          (duration is num &&
+              duration.isFinite &&
+              isWatchedPosition(Duration(milliseconds: (playback.positionSeconds * 1000).round()), Duration(milliseconds: (duration * 1000).round())));
+      onChanged(playback);
+      if (watched) onWatched?.call();
       if (message['type'] == 'popcorn:next') onNextEpisode?.call();
     } on TypeError {
       return;
@@ -71,5 +93,6 @@ class PlaybackSessionScope extends InheritedWidget {
       onNextEpisode != oldWidget.onNextEpisode ||
       episodeNavigation != oldWidget.episodeNavigation ||
       shareLink != oldWidget.shareLink ||
+      onWatched != oldWidget.onWatched ||
       onChanged != oldWidget.onChanged;
 }

@@ -5,6 +5,29 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.2]
+
+### Added
+- Finished titles: a movie, or the latest released episode of a series, is marked as watched once it ends, reaches its credits or passes 90% of its runtime. Watched titles leave Continue Watching but stay in the history list, marked **Watched**, and the history list offers **Mark as watched**. Requires the nullable `watch_history.completed_at` column (see README).
+- The details page shows **Watch again** for a finished title (series restart at S1 · E1) and **New episodes** when a finished series has aired more since, which returns it to Continue Watching and starts at the first unwatched episode.
+- Picture-in-picture in the hosted player on iOS (background audio mode and inline PiP enabled for the web view).
+
+### Changed
+- Hosted player: status and error messages moved from the control bar to the top-right corner, opposite the title, so the controls fit on a single row; in fullscreen the title and status overlay the top of the picture and fade with the controls.
+- Hosted player: the fullscreen button is now an icon with an `F` shortcut tooltip.
+
+### Fixed
+- Hosted player: IntroDB outages (5xx/429) no longer show a raw "IntroDB request failed (502)" error; the player says skip controls are temporarily unavailable and retries in the background (after 15 s and 60 s), enabling them once IntroDB recovers.
+- Hosted player: subtitles are no longer oversized in portrait; they scale with the letterboxed picture height (with a 14 px minimum) instead of the whole player area.
+- Hosted player: the close button sits in the top-right corner on narrow screens instead of being pushed down beside the Cast & info and Episodes buttons.
+- Hosted player: the picture-in-picture button is hidden where WebKit reports PiP as unsupported.
+
+## [1.11.1]
+
+### Fixed
+- The web app manifest and generated icons use the app's dark theme colour instead of placeholder values.
+- Generated web builds in `docs/` are no longer line-merged by git, which could corrupt `main.dart.js`.
+
 ## [1.11.0]
 
 ### Added
@@ -33,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ASS/SSA override tags in subtitles (e.g. `{\an8}`, `{\i1}`, `\N`) are no longer shown as text: the hosted player honours positions, italic/bold/underline/strikeout and colours and drops unsupported effects; media_kit converts the basic styles and strips the rest.
 - Long HLS playback no longer loses proxied segments: resources from the same playlist share a lease that is renewed on every request.
 - Concurrent scrapes share a single Chromium launch instead of starting several browsers.
+
 ## [1.10.11]
 
 ### Fixed

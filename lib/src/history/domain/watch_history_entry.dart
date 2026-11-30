@@ -17,6 +17,7 @@ final class WatchHistoryEntry {
     this.episode,
     required this.watchedAt,
     this.playback = const PlaybackSession(),
+    this.completedAt,
   });
 
   final PlaybackSession playback;
@@ -32,6 +33,31 @@ final class WatchHistoryEntry {
 
   /// When playback for this entry last started.
   final DateTime watchedAt;
+
+  /// When the user finished the movie, or the latest released episode of the
+  /// series. `null` while the title is still in progress.
+  final DateTime? completedAt;
+
+  bool get isCompleted => completedAt != null;
+
+  /// Whether a completed series has aired an episode since it was finished
+  /// (e.g. a returning series' new season).
+  bool get hasNewEpisodes {
+    final completed = completedAt;
+    final aired = item.latestEpisodeAirDate;
+    return completed != null && type == MediaType.tv && aired != null && aired.isAfter(completed);
+  }
+
+  /// Whether the entry belongs in "Continue watching": still in progress, or
+  /// completed but with new episodes to watch.
+  bool get isContinuable => !isCompleted || hasNewEpisodes;
+
+  /// The season to resume, or `null` for a completed entry so playback picks
+  /// the next new episode or starts a rewatch instead of replaying the finale.
+  int? get resumeSeason => isCompleted ? null : season;
+
+  /// The episode to resume; see [resumeSeason].
+  int? get resumeEpisode => isCompleted ? null : episode;
 
   /// Whether this entry refers to the same catalogue entry as the pair
   /// [type] / [id].
@@ -54,6 +80,7 @@ final class WatchHistoryEntry {
     'episode': episode,
     'playback': playback.toJson(),
     'watchedAt': watchedAt.toIso8601String(),
+    'completedAt': completedAt?.toIso8601String(),
   };
 
   factory WatchHistoryEntry.fromJson(Map<String, dynamic> json) {
@@ -62,7 +89,9 @@ final class WatchHistoryEntry {
     final latestEpisodeAirDate = json['latestEpisodeAirDate'] as String?;
     final latestSeasonAirDate = json['latestSeasonAirDate'] as String?;
     final watchedAt = json['watchedAt'] as String?;
+    final completedAt = json['completedAt'] as String?;
     return WatchHistoryEntry(
+      completedAt: completedAt == null ? null : DateTime.tryParse(completedAt),
       playback: PlaybackSession.fromJson(Map<String, dynamic>.from(json['playback'] as Map? ?? const {})),
       type: MediaType.values.firstWhere((type) => type.name == json['type'], orElse: () => MediaType.movie),
       season: (json['season'] as num?)?.toInt(),

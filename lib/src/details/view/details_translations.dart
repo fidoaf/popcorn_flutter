@@ -9,6 +9,10 @@ class DetailsTranslations {
 
   static const resume = Translation({AppLanguage.en: 'Resume', AppLanguage.es: 'Reanudar', AppLanguage.ca: 'Reprèn'});
 
+  static const watchAgain = Translation({AppLanguage.en: 'Watch again', AppLanguage.es: 'Volver a ver', AppLanguage.ca: 'Torna a veure'});
+
+  static const newEpisodes = Translation({AppLanguage.en: 'New episodes', AppLanguage.es: 'Nuevos episodios', AppLanguage.ca: 'Episodis nous'});
+
   static const tba = Translation({AppLanguage.en: 'TBA', AppLanguage.es: 'Por anunciar', AppLanguage.ca: 'Per anunciar'});
 
   static const release = Translation({AppLanguage.en: 'Release:', AppLanguage.es: 'Estreno:', AppLanguage.ca: 'Estrena:'});

@@ -471,9 +471,27 @@ players restore the offset on resume and carry it forward with language
 preferences when moving to another episode.
 
 History stores only ownership, media identity, episode, playback settings,
-position, and timestamp. Display metadata is loaded from the catalog and cached in memory by media type
+position, completion, and timestamp. Display metadata is loaded from the catalog and cached in memory by media type
 and ID. If the catalog is unavailable, entries still retain their resume state
 and display their media ID until a later lookup succeeds.
+
+### Finished titles
+
+A movie, or the latest released episode of a series, counts as watched once it
+ends, reaches its end credits, or passes 90% of its runtime. The app then sets
+`completed_at` on the history row. Completed titles leave the home **Continue
+Watching** row but stay in the history list, marked **Watched**; that list also
+offers **Mark as watched** for titles finished elsewhere. On the details page a
+completed title shows **Watch again**, which restarts a series at S1 · E1. When a
+completed series airs a newer episode (e.g. a returning series' next season),
+it returns to Continue Watching and the button shows **New episodes**, starting
+at the first unwatched one. Starting any other playback clears `completed_at`.
+
+This requires a nullable column on the existing table:
+
+```sql
+alter table public.watch_history add column if not exists completed_at timestamptz;
+```
 
 The server player replaces the browser's native video controls with its own
 control bar below the video: a seek slider, play/pause, **10 seconds back /

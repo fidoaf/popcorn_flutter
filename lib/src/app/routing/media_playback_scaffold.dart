@@ -10,7 +10,6 @@ import 'package:popcorn_flutter/src/player/infrastructure/next_episode.dart';
 import 'package:popcorn_flutter/src/player/player.dart';
 import 'package:popcorn_flutter/src/player/view/player_close_button.dart';
 import 'package:popcorn_flutter/src/player/view/player_controls_scope.dart';
-import 'package:popcorn_flutter/src/player/view/player_overlay_layout.dart';
 import 'package:popcorn_flutter/src/search/search.dart';
 
 /// Resolves the playable [MediaSource] for a `/watch` route and records the
@@ -54,6 +53,9 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
   String? _profileId;
   String? _historySaveError;
   (int, int)? _nextEpisode;
+  bool _nextEpisodeKnown = false;
+  DateTime? _completedAt;
+  PlaybackSession _lastSession = const PlaybackSession();
   int _generation = 0;
   Future<void> _lastSave = Future.value();
   bool _advancing = false;
@@ -76,6 +78,8 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
     if (oldWidget.id != widget.id || oldWidget.type != widget.type || oldWidget.season != widget.season || oldWidget.episode != widget.episode) {
       _source = null;
       _nextEpisode = null;
+      _nextEpisodeKnown = false;
+      _completedAt = null;
       _loadItem();
     }
   }
@@ -119,9 +123,24 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
     _profileId = widget.services.profileController.activeProfileId;
     final type = widget.type;
     final previous = history.entries.where((entry) => entry.matches(type, item.id)).firstOrNull;
-    final resolvedSeason = type == MediaType.tv ? (widget.season ?? previous?.season ?? 1) : null;
-    final resolvedEpisode = type == MediaType.tv ? (widget.episode ?? previous?.episode ?? 1) : null;
-    final sameEpisode = previous?.season == resolvedSeason && previous?.episode == resolvedEpisode;
+    // A finished title starts over: at the first new episode when one has
+    // aired since, otherwise from the beginning (a rewatch).
+    (int, int)? restart;
+    if (type == MediaType.tv && previous != null && previous.isCompleted && widget.season == null && widget.episode == null) {
+      final (season, episode) = (previous.season, previous.episode);
+      if (season != null && episode != null) {
+        try {
+          restart = await findNextEpisode(widget.services.repository, item.id, season, episode).timeout(const Duration(seconds: 10));
+        } catch (error) {
+          debugPrint('Unable to resolve the episode after a completed series: $error');
+        }
+        if (!mounted || generation != _generation) return;
+      }
+      restart ??= (1, 1);
+    }
+    final resolvedSeason = type == MediaType.tv ? (widget.season ?? restart?.$1 ?? previous?.season ?? 1) : null;
+    final resolvedEpisode = type == MediaType.tv ? (widget.episode ?? restart?.$2 ?? previous?.episode ?? 1) : null;
+    final sameEpisode = previous?.isCompleted != true && previous?.season == resolvedSeason && previous?.episode == resolvedEpisode;
     final playback = previous?.playback;
     _initialSession = sameEpisode
         ? playback ?? const PlaybackSession()
@@ -146,15 +165,20 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
     _season = resolvedSeason;
     _episode = resolvedEpisode;
     _item = item;
+    _completedAt = null;
+    _nextEpisodeKnown = false;
     if (type == MediaType.tv) {
       (int, int)? next;
+      var known = false;
       try {
         next = await findNextEpisode(widget.services.repository, item.id, resolvedSeason!, resolvedEpisode!).timeout(const Duration(seconds: 10));
+        known = true;
       } catch (error) {
         debugPrint('Unable to resolve next episode: $error');
       }
       if (!mounted || generation != _generation) return;
       _nextEpisode = next;
+      _nextEpisodeKnown = known;
     }
     final resolved = widget.services.mediaSourceProvider.resolve(item, type, season: resolvedSeason, episode: resolvedEpisode);
     final query = Map<String, String>.of(resolved.url.queryParameters);
@@ -203,10 +227,12 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
     }
     final season = _season;
     final episode = _episode;
+    final completedAt = _completedAt;
+    _lastSession = playback;
     void save() {
       if (_profileId != widget.services.profileController.activeProfileId) return;
       _lastSave = widget.services.historyController
-          .record(item, widget.type, season: season, episode: episode, playback: playback)
+          .record(item, widget.type, season: season, episode: episode, playback: playback, completedAt: completedAt)
           .then((_) {
             if (kDebugMode) debugPrint('[WatchHistory] Saved ${widget.type.name} ${item.id} at ${playback.positionSeconds}s');
             if (mounted && _historySaveError != null) setState(() => _historySaveError = null);
@@ -243,6 +269,7 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
       if (!_matchesSource(url, expected.url)) continue;
       _season = nextSeason;
       _episode = nextEpisode;
+      _completedAt = null;
       setState(() => _initialSession = const PlaybackSession());
       _record(_initialSession);
       return;
@@ -277,6 +304,9 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
       nextSeason: _nextEpisode?.$1,
       episodeNavigation: widget.type == MediaType.tv ? _episodeNavigation : null,
       shareLink: _shareLink,
+      onWatched: () {
+        if (identical(source, _source)) _onWatched();
+      },
       child: PlayerControlsScope(
         key: ObjectKey(source),
         child: Stack(
@@ -294,7 +324,7 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
                 right: 0,
                 child: SafeArea(
                   child: Padding(
-                    padding: EdgeInsets.only(top: 12 + playerOverlayTopInset(context), right: 12),
+                    padding: const EdgeInsets.only(top: 12, right: 12),
                     child: PlayerCloseButton(
                       onClose: () {
                         final router = GoRouter.of(context);
@@ -322,6 +352,16 @@ class _MediaPlaybackScaffoldState extends State<MediaPlaybackScaffold> {
         ),
       ),
     );
+  }
+
+  /// Marks the title as fully watched once its movie, or the latest released
+  /// episode of a series, has been watched to the end. Skipped while the next
+  /// episode is unknown so a failed lookup never hides an unfinished series.
+  void _onWatched() {
+    if (_completedAt != null) return;
+    if (widget.type == MediaType.tv && (!_nextEpisodeKnown || _nextEpisode != null)) return;
+    _completedAt = DateTime.now();
+    _record(_lastSession);
   }
 
   Future<void> _advance(MediaSource source) => _goToEpisode(source, _nextEpisode!);

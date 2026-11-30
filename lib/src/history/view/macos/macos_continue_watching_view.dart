@@ -51,11 +51,24 @@ class MacosContinueWatchingView extends StatelessWidget {
                           children: [
                             Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: typography.headline),
                             const SizedBox(height: 2),
-                            Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: typography.subheadline),
+                            Text(
+                              watchHistorySubtitle(entry, watchedLabel: WatchHistoryTranslations.watched.trOf(context)),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: typography.subheadline,
+                            ),
                           ],
                         ),
                       ),
                       if (onMediaPlay != null) MacosIconButton(icon: const MacosIcon(CupertinoIcons.play_arrow_solid), onPressed: () => onMediaPlay!(entry)),
+                      if (!entry.isCompleted)
+                        MacosTooltip(
+                          message: WatchHistoryTranslations.markAsWatched.trOf(context),
+                          child: MacosIconButton(
+                            icon: const MacosIcon(CupertinoIcons.checkmark_alt),
+                            onPressed: () => controller.markCompleted(entry.type, item.id),
+                          ),
+                        ),
                       MacosIconButton(icon: const MacosIcon(CupertinoIcons.clear), onPressed: () => controller.remove(entry.type, item.id)),
                     ],
                   ),

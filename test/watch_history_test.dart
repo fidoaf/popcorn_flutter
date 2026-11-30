@@ -271,6 +271,17 @@ void main() {
     expect(saved!['position_seconds'], 0);
     expect(saved!['subtitle_delay_seconds'], 0);
     expect((await repository.load()).single.playback.toJson(), const PlaybackSession().toJson());
+    expect(saved!['completed_at'], isNull);
+    final completedAt = DateTime.utc(2026, 11, 29, 20);
+    await repository.upsert(
+      WatchHistoryEntry(
+        item: const MediaItem(id: 42, title: 'Movie', overview: ''),
+        type: MediaType.movie,
+        watchedAt: DateTime.utc(2026),
+        completedAt: completedAt,
+      ),
+    );
+    expect((await repository.load()).single.completedAt, completedAt);
   });
 
   test('watch history preserves the playback session across serialization', () {
@@ -408,6 +419,64 @@ void main() {
     expect(repository.entries.single.episode, 3);
     await controller.remove(MediaType.tv, 42);
     expect(repository.entries, isEmpty);
+    controller.dispose();
+  });
+
+  test('player events report a watched video at the end or past 90% of its runtime', () {
+    var watched = 0;
+    final scope = PlaybackSessionScope(
+      initial: const PlaybackSession(),
+      mediaId: 42,
+      mediaType: 'tv',
+      season: 6,
+      episode: 10,
+      onChanged: (_) {},
+      onWatched: () => watched++,
+      child: const SizedBox(),
+    );
+    void send(String event, Map<String, Object?> session) => scope.accept({
+      'type': 'popcorn:playback',
+      'event': event,
+      'media': {'type': 'tv', 'id': '42', 'season': '6', 'episode': '10'},
+      'session': session,
+    });
+    send('progress', {'positionSeconds': 1000, 'durationSeconds': 1320});
+    send('progress', {'positionSeconds': 1200});
+    expect(watched, 0);
+    send('progress', {'positionSeconds': 1200, 'durationSeconds': 1320});
+    send('ended', {'positionSeconds': 0});
+    expect(watched, 2);
+  });
+
+  test('completed entries leave continue watching until a newer episode airs', () async {
+    final repository = _MemoryHistory();
+    final controller = WatchHistoryController(repository: repository);
+    await controller.ready;
+    final series = MediaItem(id: 42, title: 'Series', overview: '', latestEpisodeAirDate: DateTime(2026, 11, 1));
+    await controller.record(series, MediaType.tv, season: 6, episode: 10);
+    expect(controller.entries.single.isContinuable, isTrue);
+    expect(controller.entries.single.resumeSeason, 6);
+
+    await controller.markCompleted(MediaType.tv, 42);
+    final completed = controller.entries.single;
+    expect(completed.isCompleted, isTrue);
+    expect(completed.isContinuable, isFalse);
+    expect((completed.resumeSeason, completed.resumeEpisode), (null, null));
+    expect(repository.entries.single.completedAt, completed.completedAt);
+
+    final returning = WatchHistoryEntry(
+      item: MediaItem(id: 42, title: 'Series', overview: '', latestEpisodeAirDate: completed.completedAt!.add(const Duration(days: 7))),
+      type: MediaType.tv,
+      season: 6,
+      episode: 10,
+      watchedAt: completed.watchedAt,
+      completedAt: completed.completedAt,
+    );
+    expect(returning.hasNewEpisodes, isTrue);
+    expect(returning.isContinuable, isTrue);
+
+    await controller.record(series, MediaType.tv, season: 1, episode: 1);
+    expect(controller.entries.single.isCompleted, isFalse);
     controller.dispose();
   });
 

@@ -5,7 +5,7 @@ const { renderPlayerPage } = require('../src/player/playerPage');
 
 const controlsShown = (elements) => !elements.get('playback-controls').hidden;
 
-function playerHarness({ timestamps = {}, query = {}, embedUrl = null, delayed = false, mediaType = 'tv', storage = null, navigator = undefined } = {}) {
+function playerHarness({ timestamps = {}, timestampStatuses = [], query = {}, embedUrl = null, delayed = false, mediaType = 'tv', storage = null, navigator = undefined } = {}) {
   const media = { providerId: 'test', type: mediaType, id: '42', season: '1', episode: '2', lang: 'es', sub: '0' };
   const elements = new Map();
   const messages = [];
@@ -78,6 +78,8 @@ function playerHarness({ timestamps = {}, query = {}, embedUrl = null, delayed =
     fetch: async (url) => {
       requests.push(url);
       if (url.startsWith('/introdb')) {
+        const status = timestampStatuses.shift();
+        if (status) return { ok: false, status, json: async () => ({ error: 'IntroDB request failed' }) };
         const json = delayed ? await new Promise((resolve) => { resolveTimestamps = resolve; }) : timestamps;
         return { ok: true, json: async () => json };
       }
@@ -422,6 +424,8 @@ test('fullscreen targets the container and keeps intro and next actions working 
   assert.equal(toggle.hidden, false);
   assert.equal(toggle.ariaPressed, 'true');
   assert.equal(toggle.ariaLabel, 'Exit fullscreen');
+  assert.equal(elements.get('fullscreen-exit-icon').hidden, false);
+  assert.equal(elements.get('fullscreen-enter-icon').hidden, true);
   video.currentTime = 10;
   await video.dispatch('timeupdate');
   assert.equal(elements.get('skip-intro').hidden, false);
@@ -439,7 +443,9 @@ test('fullscreen targets the container and keeps intro and next actions working 
   assert.equal(messages.at(-1).type, 'popcorn:next');
   await toggle.dispatch('click');
   assert.equal(document.fullscreenElement, null);
-  assert.equal(toggle.textContent, 'Fullscreen');
+  assert.equal(elements.get('fullscreen-enter-icon').hidden, false);
+  assert.equal(elements.get('fullscreen-exit-icon').hidden, true);
+  assert.equal(toggle.title, 'Fullscreen (F)');
 });
 
 test('fullscreen rejection leaves playback and skip actions usable and reports the error', async () => {
@@ -676,6 +682,9 @@ test('picture-in-picture appears only when supported and toggles the video', asy
   await pip.dispatch('click');
   assert.equal(document.pictureInPictureElement, null);
   assert.equal(pip.ariaPressed, 'false');
+  video.webkitSupportsPresentationMode = (mode) => mode !== 'picture-in-picture';
+  await video.dispatch('leavepictureinpicture');
+  assert.equal(pip.hidden, true);
 });
 
 function memoryStorage() {
@@ -792,6 +801,11 @@ test('volume and subtitle appearance persist between sessions while mute does no
   size.value = '150';
   await size.dispatch('change');
   assert.equal(overlay.style.fontSize, '41px', '4.5% of the 600px stage, scaled to 150%');
+  first.elements.get('video-stage').getBoundingClientRect = () => ({ width: 400, height: 700 });
+  firstVideo.videoWidth = 1920;
+  firstVideo.videoHeight = 1080;
+  await firstVideo.dispatch('loadedmetadata');
+  assert.equal(overlay.style.fontSize, '21px', 'portrait sizes from the 225px letterboxed picture, floored at 14px, scaled to 150%');
   assert.match(first.elements.get('cue-style').textContent, /\.subtitle-line\{background-color:rgba\(0,0,0,0\.8\);\}/);
   const background = first.elements.get('subtitle-background');
   background.value = '0';
@@ -1208,6 +1222,49 @@ test('non-array segments surface an error without changing playback', async () =
   assert.match(harness.elements.get('skip-status').textContent, /Skip controls unavailable: Invalid IntroDB/);
   assert.equal(harness.elements.get('skip-intro').hidden, true);
   assert.equal(harness.elements.get('video').currentTime, 0);
+});
+
+test('IntroDB outages retry in the background and enable controls once the service recovers', async () => {
+  const harness = playerHarness({ timestampStatuses: [502, 503], timestamps: { intro: [{ start_ms: 0, end_ms: 23000 }] } });
+  const video = harness.elements.get('video');
+  const skipStatus = harness.elements.get('skip-status');
+  const introRequests = () => harness.requests.filter((url) => url.startsWith('/introdb')).length;
+  await video.dispatch('loadedmetadata');
+  assert.match(skipStatus.textContent, /temporarily unavailable; retrying/);
+  const retry = () => {
+    const [id, timer] = Array.from(harness.timers).find(([, { delay }]) => delay >= 15000);
+    harness.timers.delete(id);
+    return timer.callback();
+  };
+  await retry();
+  assert.equal(introRequests(), 2);
+  assert.match(skipStatus.textContent, /retrying/);
+  await retry();
+  assert.equal(introRequests(), 3);
+  assert.equal(skipStatus.textContent, '');
+  await harness.elements.get('start-playback').dispatch('click');
+  video.currentTime = 10;
+  await video.dispatch('timeupdate');
+  assert.equal(harness.elements.get('skip-intro').hidden, false);
+});
+
+test('IntroDB outages stop retrying with a clear message and ignore retries after a source switch', async () => {
+  const exhausted = playerHarness({ timestampStatuses: [500, 500, 500] });
+  await exhausted.elements.get('video').dispatch('loadedmetadata');
+  for (let i = 0; i < 2; i++) {
+    const [id, timer] = Array.from(exhausted.timers).find(([, { delay }]) => delay >= 15000);
+    exhausted.timers.delete(id);
+    await timer.callback();
+  }
+  assert.equal(exhausted.elements.get('skip-status').textContent, 'Skip controls unavailable: IntroDB is temporarily unavailable');
+  assert.equal(Array.from(exhausted.timers.values()).some(({ delay }) => delay >= 15000), false);
+
+  const switched = playerHarness({ timestampStatuses: [502] });
+  await switched.elements.get('video').dispatch('loadedmetadata');
+  const [, timer] = Array.from(switched.timers).find(([, { delay }]) => delay >= 15000);
+  vm.runInContext('start(selectedMedia)', switched.context);
+  await timer.callback();
+  assert.equal(switched.requests.filter((url) => url.startsWith('/introdb')).length, 1);
 });
 
 test('old source timestamp response cannot re-enable controls after a source switch', async () => {

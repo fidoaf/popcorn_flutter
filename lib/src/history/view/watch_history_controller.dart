@@ -30,8 +30,9 @@ class WatchHistoryController extends ChangeNotifier {
 
   /// Records that playback of [media] (of [mediaType]) started, moving it to
   /// the front of the history and persisting the change. For TV series,
-  /// [season]/[episode] capture the episode left off at.
-  Future<void> record(MediaItem media, MediaType mediaType, {int? season, int? episode, PlaybackSession? playback}) async {
+  /// [season]/[episode] capture the episode left off at. [completedAt] marks
+  /// the title as fully watched; omitting it (e.g. on a rewatch) clears it.
+  Future<void> record(MediaItem media, MediaType mediaType, {int? season, int? episode, PlaybackSession? playback, DateTime? completedAt}) async {
     final previous = _entries.where((entry) => entry.matches(mediaType, media.id)).firstOrNull;
     final sameEpisode = previous?.season == season && previous?.episode == episode;
     final entry = WatchHistoryEntry(
@@ -41,9 +42,30 @@ class WatchHistoryController extends ChangeNotifier {
       episode: episode,
       watchedAt: DateTime.now(),
       playback: playback ?? (sameEpisode ? previous?.playback : null) ?? const PlaybackSession(),
+      completedAt: completedAt,
     );
     final withoutExisting = _entries.where((existing) => !existing.matches(mediaType, media.id));
     _entries = [entry, ...withoutExisting].take(maxEntries).toList();
+    notifyListeners();
+    await _repository.upsert(entry);
+  }
+
+  /// Marks the entry [id] of [type] as fully watched, removing it from
+  /// "continue watching" while keeping it in the history.
+  Future<void> markCompleted(MediaType type, int id) async {
+    final index = _entries.indexWhere((entry) => entry.matches(type, id));
+    if (index == -1 || _entries[index].isCompleted) return;
+    final previous = _entries[index];
+    final entry = WatchHistoryEntry(
+      item: previous.item,
+      type: previous.type,
+      season: previous.season,
+      episode: previous.episode,
+      watchedAt: previous.watchedAt,
+      playback: previous.playback,
+      completedAt: DateTime.now(),
+    );
+    _entries = List.of(_entries)..[index] = entry;
     notifyListeners();
     await _repository.upsert(entry);
   }

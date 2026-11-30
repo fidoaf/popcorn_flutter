@@ -38,11 +38,21 @@ class MaterialContinueWatchingView extends StatelessWidget {
             return ListTile(
               leading: _Poster(url: item.posterUrl),
               title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                watchHistorySubtitle(entry, watchedLabel: WatchHistoryTranslations.watched.trOf(context)),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (onMediaPlay != null) IconButton(icon: const Icon(Icons.play_arrow), onPressed: () => onMediaPlay!(entry)),
+                  if (!entry.isCompleted)
+                    IconButton(
+                      icon: const Icon(Icons.done_all),
+                      tooltip: WatchHistoryTranslations.markAsWatched.trOf(context),
+                      onPressed: () => controller.markCompleted(entry.type, item.id),
+                    ),
                   IconButton(
                     icon: const Icon(Icons.close),
                     tooltip: WatchHistoryTranslations.removeFromHistory.trOf(context),

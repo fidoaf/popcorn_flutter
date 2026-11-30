@@ -55,12 +55,27 @@ class CupertinoContinueWatchingView extends StatelessWidget {
                               style: textTheme.textStyle.copyWith(fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 2),
-                            Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis, style: textTheme.tabLabelTextStyle),
+                            Text(
+                              watchHistorySubtitle(entry, watchedLabel: WatchHistoryTranslations.watched.trOf(context)),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.tabLabelTextStyle,
+                            ),
                           ],
                         ),
                       ),
                       if (onMediaPlay != null)
                         CupertinoButton(padding: EdgeInsets.zero, onPressed: () => onMediaPlay!(entry), child: const Icon(CupertinoIcons.play_arrow_solid)),
+                      if (!entry.isCompleted)
+                        Semantics(
+                          label: WatchHistoryTranslations.markAsWatched.trOf(context),
+                          button: true,
+                          child: CupertinoButton(
+                            padding: EdgeInsets.zero,
+                            onPressed: () => controller.markCompleted(entry.type, item.id),
+                            child: const Icon(CupertinoIcons.checkmark_alt),
+                          ),
+                        ),
                       CupertinoButton(padding: EdgeInsets.zero, onPressed: () => controller.remove(entry.type, item.id), child: const Icon(CupertinoIcons.clear)),
                     ],
                   ),

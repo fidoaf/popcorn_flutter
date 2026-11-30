@@ -43,11 +43,20 @@ class FluentContinueWatchingView extends StatelessWidget {
               return ListTile.selectable(
                 leading: _Poster(url: item.posterUrl),
                 title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(watchHistorySubtitle(entry), maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  watchHistorySubtitle(entry, watchedLabel: WatchHistoryTranslations.watched.trOf(context)),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (onMediaPlay != null) IconButton(icon: const Icon(FluentIcons.play_solid), onPressed: () => onMediaPlay!(entry)),
+                    if (!entry.isCompleted)
+                      Tooltip(
+                        message: WatchHistoryTranslations.markAsWatched.trOf(context),
+                        child: IconButton(icon: const Icon(FluentIcons.check_mark), onPressed: () => controller.markCompleted(entry.type, item.id)),
+                      ),
                     IconButton(icon: const Icon(FluentIcons.clear), onPressed: () => controller.remove(entry.type, item.id)),
                   ],
                 ),

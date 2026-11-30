@@ -37,7 +37,12 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     .episode-field[hidden]{display:none}
     form button{min-height:34px;padding:0 14px;background:#e50914;border:0;border-radius:4px;color:white;font-weight:700}
     form button:hover{background:#ff2631}
-    #now-playing{padding:10px 20px 0;color:#aeb3bd;font-size:13px}
+    #player-header{display:flex;align-items:center;gap:16px;min-height:20px;padding:6px 20px;background:#08090b;color:#aeb3bd;font-size:13px;transition:opacity .2s,visibility .2s}
+    /* Leaves room for the host app's floating close button in the top-right corner. */
+    #player-header.embedded{padding-right:72px}
+    #now-playing{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #video-container:fullscreen #player-header{position:absolute;z-index:4;top:0;left:0;right:0;padding-top:12px;padding-bottom:28px;background:linear-gradient(#000d,transparent);pointer-events:none}
+    #video-container:fullscreen[data-idle="true"] #player-header{opacity:0;visibility:hidden}
     #video-container{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;background:#000}
     #video-container:fullscreen{width:100%;height:100%}
     #video-container:fullscreen video{height:100%;object-fit:contain}
@@ -130,14 +135,17 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     #video-loading{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
     #video-loading::after{content:'';width:44px;height:44px;border:4px solid #ffffff40;border-top-color:#fff;border-radius:50%;animation:video-loading-spin .8s linear infinite}
     @keyframes video-loading-spin{to{transform:rotate(360deg)}}
-    #status-area{display:flex;align-items:center;gap:10px;flex:1 1 120px;min-width:0;margin-left:8px;color:#aeb3bd;font-size:12px}
-    #status,#skip-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #status-area{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:0 1 auto;min-width:0;margin-left:auto;color:#aeb3bd;font-size:12px}
+    #retry{min-height:28px;padding:2px 10px;border:1px solid #ffffff80;border-radius:6px;text-decoration:none;white-space:nowrap;pointer-events:auto}
+    #retry:hover{background:#ffffff1f}
+    #retry[hidden]{display:none}
+    #status,#skip-status{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #source-field[hidden]{display:none}
     button{background:none;border:0;color:#f5f5f5;text-decoration:underline;cursor:pointer;font:inherit}
     label{display:flex;align-items:center;gap:8px;margin-left:auto}
     @media(max-width:1279px){.toolbar-label,.settings-label{display:none}}
     @media(max-width:599px){#volume{display:none}}
-    @media(max-width:640px){header{align-items:flex-start;flex-direction:column;gap:12px}form{width:100%}#media-id{width:min(190px,42vw)}.episode-field input{width:70px}#now-playing{padding-top:14px}video{min-height:45vh}}
+    @media(max-width:640px){header{align-items:flex-start;flex-direction:column;gap:12px}form{width:100%}#media-id{width:min(190px,42vw)}.episode-field input{width:70px}#player-header{padding-top:14px}video{min-height:45vh}}
   </style>
   <style id="cue-style"></style>
 </head>
@@ -157,8 +165,8 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
         <button type="submit">Play</button>
       </form>
     </header>` : ''}
-    <div id="now-playing" hidden></div>
     <div id="video-container" hidden>
+      <div id="player-header"${showForm ? '' : ' class="embedded"'}><div id="now-playing" hidden></div><div id="status-area"><span id="status" role="status"></span><span id="skip-status" role="status"></span><button id="retry" type="button" hidden>Retry</button></div></div>
       <div id="video-stage">
       <video id="video" playsinline hidden></video>
       <div id="subtitle-overlay" aria-live="off" hidden><div id="subtitle-top" class="subtitle-region"></div><div id="subtitle-middle" class="subtitle-region"></div><div id="subtitle-bottom" class="subtitle-region"></div></div>
@@ -208,7 +216,6 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
             <input id="volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
             <button id="time-display" type="button" title="Show remaining time" aria-label="Elapsed time; activate to show remaining time">0:00 / 0:00</button>
           </div>
-          <div id="status-area"><span id="status" role="status"></span><span id="skip-status" role="status"></span><button id="retry" type="button" hidden>Retry</button></div>
           <div id="settings-toolbar" class="control-group" hidden>
             <button id="toolbar-next" type="button" title="Next episode" aria-label="Next episode" hidden><span class="toolbar-icon" aria-hidden="true">&#9197;&#65038;</span><span id="toolbar-next-label" class="toolbar-label">Next episode</span></button>
             <button id="source-settings-toggle" type="button" title="Provider &amp; source" aria-label="Provider and source" aria-controls="source-settings" aria-expanded="false"><span class="toolbar-icon" aria-hidden="true">&#8644;</span><span class="settings-label">Provider &amp; source</span></button>
@@ -217,7 +224,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
             <button id="speed-settings-toggle" type="button" title="Playback speed" aria-label="Playback speed" aria-controls="speed-settings" aria-expanded="false" hidden><span id="speed-label">1×</span></button>
             <button id="cast-toggle" type="button" title="Cast to a device" aria-label="Cast to a device" hidden><span class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11z"/></svg></span></button>
             <button id="pip-toggle" type="button" title="Picture-in-picture" aria-label="Picture-in-picture" aria-pressed="false" hidden><span class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 11h-8v6h8v-6zm4 8V5c0-1.1-.9-2-2-2H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z"/></svg></span></button>
-            <button id="fullscreen-toggle" type="button" aria-label="Enter fullscreen" aria-pressed="false" hidden>Fullscreen</button>
+            <button id="fullscreen-toggle" type="button" title="Fullscreen (F)" aria-label="Enter fullscreen" aria-pressed="false" hidden><span id="fullscreen-enter-icon" class="control-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></span><span id="fullscreen-exit-icon" class="control-icon" aria-hidden="true" hidden><svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></svg></span></button>
           </div>
         </div>
       </div>
@@ -733,6 +740,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     // and Chrome ignores lineAlign for multi-line cues). Text tracks stay in "hidden" mode,
     // which keeps cue timing and cuechange events, and the active cues are drawn here.
     const SUBTITLE_FONT_RATIO = 0.045;
+    const SUBTITLE_MIN_FONT_PX = 14;
     const overlayTracks = new WeakSet();
     function adoptTrack(track) {
       if (!track || overlayTracks.has(track)) return;
@@ -850,13 +858,19 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       const barHeight = overBar ? controlBar.getBoundingClientRect?.().height || 0 : 0;
       setStyle(subtitleRegions.bottom, 'bottom', overBar && barHeight ? Math.round(barHeight + 12) + 'px' : subtitlePosition.value === 'raised' ? '18%' : '6%');
     }
+    // Size from the letterboxed picture height rather than the stage, which is much taller than the picture in portrait.
     function updateSubtitleSize() {
-      const height = videoStage.getBoundingClientRect?.().height;
+      const rect = videoStage.getBoundingClientRect?.();
+      const height = rect?.height;
       if (!height) return;
-      setStyle(subtitleOverlay, 'fontSize', Math.round(height * SUBTITLE_FONT_RATIO * (Number(subtitleSize.value) || 100) / 100) + 'px');
+      const aspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+      const pictureHeight = rect.width ? Math.min(height, rect.width / aspect) : height;
+      const base = Math.max(pictureHeight * SUBTITLE_FONT_RATIO, SUBTITLE_MIN_FONT_PX);
+      setStyle(subtitleOverlay, 'fontSize', Math.round(base * (Number(subtitleSize.value) || 100) / 100) + 'px');
     }
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { updateSubtitleSize(); updateSubtitlePlacement(); }).observe(videoStage);
     else window.addEventListener('resize', () => { updateSubtitleSize(); updateSubtitlePlacement(); });
+    video.addEventListener('loadedmetadata', updateSubtitleSize);
     function applySubtitleStyle() {
       const background = Number(subtitleBackground.value);
       const opacity = Number.isFinite(background) ? background : 0.8;
@@ -1222,19 +1236,41 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       skipTimestamps = { intro: [], recap: [], credits: [], preview: [] };
       skipStatus.textContent = '';
       updateSkipActions();
+      await fetchSkipTimestamps(media, duration, generation, 0);
+    }
+    // IntroDB outages (5xx/429) are usually short-lived, so retry them in the background.
+    const skipTimestampRetryDelays = [15000, 60000];
+    async function fetchSkipTimestamps(media, duration, generation, attempt) {
       try {
         const query = new URLSearchParams(mediaQuery(media));
         query.set('duration_ms', String(duration));
         const response = await fetch('/introdb?' + query);
-        if (!response.ok) throw new Error('IntroDB request failed (' + response.status + ')');
+        if (!response.ok) {
+          const error = new Error('IntroDB request failed (' + response.status + ')');
+          error.transient = response.status >= 500 || response.status === 429;
+          throw error;
+        }
         const data = await response.json();
         const timestamps = { intro: parseSegments(data.intro), recap: parseSegments(data.recap), credits: parseSegments(data.credits), preview: parseSegments(data.preview) };
         if (generation !== timestampGeneration || selectedMedia !== media) return;
         skipTimestamps = timestamps;
+        skipStatus.textContent = '';
         updateSkipActions();
       } catch (error) {
         if (generation !== timestampGeneration) return;
-        skipStatus.textContent = 'Skip controls unavailable: ' + error.message;
+        if (!error.transient) {
+          skipStatus.textContent = 'Skip controls unavailable: ' + error.message;
+          return;
+        }
+        if (attempt >= skipTimestampRetryDelays.length) {
+          skipStatus.textContent = 'Skip controls unavailable: IntroDB is temporarily unavailable';
+          return;
+        }
+        skipStatus.textContent = 'Skip controls temporarily unavailable; retrying...';
+        setTimeout(() => {
+          if (generation !== timestampGeneration || selectedMedia !== media) return;
+          return fetchSkipTimestamps(media, duration, generation, attempt + 1);
+        }, skipTimestampRetryDelays[attempt]);
       }
     }
     for (const event of ['loadedmetadata', 'durationchange']) video.addEventListener(event, loadSkipTimestamps);
@@ -1302,6 +1338,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
         subtitles: activeSubtitles,
         subtitleDelaySeconds,
         positionSeconds: video.ended ? 0 : resumePosition || (Number.isFinite(video.currentTime) ? video.currentTime : 0),
+        durationSeconds: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null,
         ...overrides,
       };
     }
@@ -1399,7 +1436,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     function updateFullscreenControl() {
       const fullscreen = document.fullscreenElement === videoContainer;
       fullscreenToggle.hidden = !!embedUrl || !hasUserStartedPlayback || typeof videoContainer.requestFullscreen !== 'function';
-      fullscreenToggle.textContent = fullscreen ? 'Exit fullscreen' : 'Fullscreen';
+      document.getElementById('fullscreen-enter-icon').hidden = fullscreen;
+      document.getElementById('fullscreen-exit-icon').hidden = !fullscreen;
+      fullscreenToggle.title = fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
       fullscreenToggle.ariaLabel = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
       fullscreenToggle.ariaPressed = String(fullscreen);
       showFullscreenControl();
@@ -1490,7 +1529,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       if (lastPointerType !== 'touch' && !playbackControls.hidden) toggleFullscreen();
     });
     function updatePictureInPicture() {
-      pipToggle.hidden = playbackControls.hidden || !document.pictureInPictureEnabled || typeof video.requestPictureInPicture !== 'function';
+      // WebKit exposes the standard API even when PiP is unavailable (e.g. an iOS WKWebView without the audio background mode).
+      const webkitUnsupported = typeof video.webkitSupportsPresentationMode === 'function' && !video.webkitSupportsPresentationMode('picture-in-picture');
+      pipToggle.hidden = playbackControls.hidden || !document.pictureInPictureEnabled || typeof video.requestPictureInPicture !== 'function' || webkitUnsupported;
       const active = !!document.pictureInPictureElement;
       pipToggle.ariaPressed = String(active);
       pipToggle.ariaLabel = active ? 'Exit picture-in-picture' : 'Picture-in-picture';

@@ -282,7 +282,7 @@ class _BrowseHomeViewState extends State<BrowseHomeView> {
       return _ErrorState(onRetry: feedController.load);
     }
 
-    final history = widget.historyController.entries;
+    final history = widget.historyController.entries.where((entry) => entry.isContinuable).toList();
     final favorites = widget.favoritesController.favorites;
     final showMovies = sections.contains(HomeSection.movies);
     final showTvSeries = sections.contains(HomeSection.tvSeries);

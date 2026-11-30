@@ -34,7 +34,7 @@ class SupabaseWatchHistoryRepository implements WatchHistoryRepository {
     final rows = await _client
         .from(_table)
         .select(
-          'media_type,media_id,season,episode,watched_at,playback_provider,playback_source,audio_language,subtitle_selection,subtitle_delay_seconds,position_seconds',
+          'media_type,media_id,season,episode,watched_at,completed_at,playback_provider,playback_source,audio_language,subtitle_selection,subtitle_delay_seconds,position_seconds',
         )
         .eq('profile_id', profile.id)
         .order('watched_at', ascending: false);
@@ -79,6 +79,7 @@ class SupabaseWatchHistoryRepository implements WatchHistoryRepository {
     'subtitle_delay_seconds': entry.playback.subtitleDelaySeconds,
     'position_seconds': entry.playback.positionSeconds,
     'watched_at': entry.watchedAt.toIso8601String(),
+    'completed_at': entry.completedAt?.toIso8601String(),
   };
 
   void _cacheMedia(MediaType type, MediaItem item) {
@@ -100,7 +101,9 @@ class SupabaseWatchHistoryRepository implements WatchHistoryRepository {
       }
     }
     final watchedAt = row['watched_at'] as String?;
+    final completedAt = row['completed_at'] as String?;
     return WatchHistoryEntry(
+      completedAt: completedAt == null ? null : DateTime.tryParse(completedAt),
       playback: PlaybackSession.fromJson({
         'provider': row['playback_provider'],
         'source': row['playback_source'],

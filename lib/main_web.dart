@@ -354,8 +354,8 @@ class _PopcornWebAppState extends State<_PopcornWebApp>
         AppRoutes.watch(
           entry.type,
           entry.item.id,
-          season: entry.season,
-          episode: entry.episode,
+          season: entry.resumeSeason,
+          episode: entry.resumeEpisode,
         ),
         extra: entry.item,
       ),
@@ -587,8 +587,8 @@ class _WebHomeViewState extends State<_WebHomeView> {
                       AppRoutes.watch(
                         entry.type,
                         entry.item.id,
-                        season: entry.season,
-                        episode: entry.episode,
+                        season: entry.resumeSeason,
+                        episode: entry.resumeEpisode,
                       ),
                       extra: entry.item,
                     ),
