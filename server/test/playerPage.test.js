@@ -5,7 +5,7 @@ const { renderPlayerPage } = require('../src/player/playerPage');
 
 const controlsShown = (elements) => !elements.get('playback-controls').hidden;
 
-function playerHarness({ timestamps = {}, timestampStatuses = [], query = {}, embedUrl = null, delayed = false, mediaType = 'tv', storage = null, navigator = undefined } = {}) {
+function playerHarness({ timestamps = {}, timestampStatuses = [], query = {}, embedUrl = null, delayed = false, mediaType = 'tv', storage = null, navigator = undefined, showForm = false } = {}) {
   const media = { providerId: 'test', type: mediaType, id: '42', season: '1', episode: '2', lang: 'es', sub: '0' };
   const elements = new Map();
   const messages = [];
@@ -86,7 +86,7 @@ function playerHarness({ timestamps = {}, timestampStatuses = [], query = {}, em
       return { ok: true, json: async () => [] };
     },
   });
-  vm.runInContext(renderPlayerPage(media, { showForm: false, embedUrl }).match(/<script>([\s\S]*?)<\/script>/)[1], context);
+  vm.runInContext(renderPlayerPage(media, { showForm, embedUrl }).match(/<script>([\s\S]*?)<\/script>/)[1], context);
   return {
     elements, messages, requests, context, document, timers, createdElements,
     expireTimers() {
@@ -469,6 +469,23 @@ test('fullscreen control stays hidden when container fullscreen is unsupported o
   const embedded = playerHarness({ embedUrl: 'https://example.com/embed' });
   await embedded.document.dispatch('fullscreenchange');
   assert.equal(embedded.elements.get('fullscreen-toggle').hidden, true);
+});
+
+test('fullscreen control falls back to native video fullscreen when container fullscreen is unsupported (iPhone)', async () => {
+  const { elements } = playerHarness();
+  const video = elements.get('video');
+  const toggle = elements.get('fullscreen-toggle');
+  elements.get('video-container').requestFullscreen = undefined;
+  video.webkitEnterFullscreen = () => { video.webkitDisplayingFullscreen = true; video.dispatch('webkitbeginfullscreen'); };
+  await elements.get('start-playback').dispatch('click');
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.ariaPressed, 'false');
+  await toggle.dispatch('click');
+  assert.equal(video.webkitDisplayingFullscreen, true);
+  assert.equal(toggle.ariaPressed, 'true');
+  video.webkitDisplayingFullscreen = false;
+  await video.dispatch('webkitendfullscreen');
+  assert.equal(toggle.ariaPressed, 'false');
 });
 
 test('floating controls honor exact ranges, seek intro end and request next episode with settings', async () => {
@@ -1013,7 +1030,7 @@ test('an end-of-video sleep timer suppresses next-episode autoplay', async () =>
 });
 
 test('subtitle cues rise above the fullscreen control bar while it is visible and drop back when it hides', async () => {
-  const harness = playerHarness();
+  const harness = playerHarness({ showForm: true });
   const { elements, document } = harness;
   const overlay = elements.get('subtitle-bottom');
   elements.get('control-bar').getBoundingClientRect = () => ({ top: 500, height: 100 });
@@ -1027,6 +1044,20 @@ test('subtitle cues rise above the fullscreen control bar while it is visible an
   assert.equal(overlay.style.bottom, '112px');
   await document.exitFullscreen();
   assert.equal(overlay.style.bottom, '6%', 'Windowed playback keeps the bar below the picture');
+});
+
+test('in-app playback overlays the header and control bar on the picture outside fullscreen', async () => {
+  assert.match(renderPlayerPage(null, { showForm: false }), /<div id="video-container" class="overlay-chrome" hidden>/);
+  assert.match(renderPlayerPage(null), /<div id="video-container" hidden>/);
+  const harness = playerHarness();
+  const { elements, document } = harness;
+  const overlay = elements.get('subtitle-bottom');
+  elements.get('control-bar').getBoundingClientRect = () => ({ top: 500, height: 100 });
+  await elements.get('start-playback').dispatch('click');
+  await document.exitFullscreen();
+  assert.equal(overlay.style.bottom, '112px', 'Cues stay above the overlaid bar');
+  harness.expireTimers();
+  assert.equal(overlay.style.bottom, '6%');
 });
 
 test('active cues of showing text tracks are rendered in the subtitle overlay instead of natively', async () => {

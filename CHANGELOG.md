@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.3]
+
+### Changed
+- Hosted player: during in-app (embedded) playback, the title, status and control bar overlay the picture and fade with the controls, as in fullscreen, so the video uses the whole frame.
+
+### Fixed
+- Hosted player: the fullscreen button now works on iPhone Safari by falling back to the native video fullscreen player.
+
 ## [1.11.2]
 
 ### Added

@@ -41,8 +41,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     /* Leaves room for the host app's floating close button in the top-right corner. */
     #player-header.embedded{padding-right:72px}
     #now-playing{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    #video-container:fullscreen #player-header{position:absolute;z-index:4;top:0;left:0;right:0;padding-top:12px;padding-bottom:28px;background:linear-gradient(#000d,transparent);pointer-events:none}
-    #video-container:fullscreen[data-idle="true"] #player-header{opacity:0;visibility:hidden}
+    /* Fullscreen and in-app (embedded) playback overlay the header and control bar so the picture uses the whole frame. */
+    #video-container:fullscreen #player-header,#video-container.overlay-chrome #player-header{position:absolute;z-index:4;top:0;left:0;right:0;padding-top:12px;padding-bottom:28px;background:linear-gradient(#000d,transparent);pointer-events:none}
+    #video-container:fullscreen[data-idle="true"] #player-header,#video-container.overlay-chrome[data-idle="true"] #player-header{opacity:0;visibility:hidden}
     #video-container{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;background:#000}
     #video-container:fullscreen{width:100%;height:100%}
     #video-container:fullscreen video{height:100%;object-fit:contain}
@@ -50,7 +51,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     #control-bar{display:flex;flex-direction:column;gap:2px;padding:4px 12px 6px;background:#08090b;transition:opacity .2s,visibility .2s}
     #control-bar[hidden]{display:none}
     /* In fullscreen the bar overlays the picture so it can fade without leaving an empty strip. */
-    #video-container:fullscreen #control-bar{position:absolute;z-index:4;left:0;right:0;bottom:0;padding-top:28px;background:linear-gradient(transparent,#000d)}
+    #video-container:fullscreen #control-bar,#video-container.overlay-chrome #control-bar{position:absolute;z-index:4;left:0;right:0;bottom:0;padding-top:28px;background:linear-gradient(transparent,#000d)}
     #control-bar[data-inactive="true"]{opacity:0;visibility:hidden}
     #video-container[data-idle="true"]{cursor:none}
     #control-bar[data-inactive="true"] *{pointer-events:none}
@@ -124,8 +125,8 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
     #start-playback[hidden]{display:none}
     #skip-actions{position:absolute;z-index:3;left:20px;right:20px;bottom:24px;display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end;pointer-events:none}
-    #video-container:fullscreen #skip-actions{bottom:110px}
-    #video-container:fullscreen .settings-panel{bottom:100px}
+    #video-container:fullscreen #skip-actions,#video-container.overlay-chrome #skip-actions{bottom:110px}
+    #video-container:fullscreen .settings-panel,#video-container.overlay-chrome .settings-panel{bottom:100px}
     #skip-actions button{min-height:44px;padding:10px 18px;border:1px solid #ffffff80;border-radius:6px;background:#17191ee8;color:white;text-decoration:none;font-weight:700;box-shadow:0 4px 16px #0008;pointer-events:auto}
     #skip-actions button:hover{background:#41444c}
     #skip-actions button[hidden],#autoplay-status[hidden]{display:none}
@@ -165,7 +166,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
         <button type="submit">Play</button>
       </form>
     </header>` : ''}
-    <div id="video-container" hidden>
+    <div id="video-container"${showForm ? '' : ' class="overlay-chrome"'} hidden>
       <div id="player-header"${showForm ? '' : ' class="embedded"'}><div id="now-playing" hidden></div><div id="status-area"><span id="status" role="status"></span><span id="skip-status" role="status"></span><button id="retry" type="button" hidden>Retry</button></div></div>
       <div id="video-stage">
       <video id="video" playsinline hidden></video>
@@ -340,6 +341,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     const subtitleDelayValue = document.getElementById('subtitle-delay-value');
     const subtitleDelayNote = document.getElementById('subtitle-delay-note');
     const embedUrl = ${JSON.stringify(embedUrl).replace(/</g, '\\u003c')};
+    const overlayChrome = ${showForm ? 'false' : 'true'};
     const initialMedia = ${JSON.stringify(playbackMedia)};
     const playbackSession = ${JSON.stringify(session).replace(/</g, '\\u003c')};
     const resumeQuery = new URLSearchParams(window.location.search);
@@ -851,10 +853,10 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       for (const [region, element] of Object.entries(subtitleRegions)) element.replaceChildren(...lines[region]);
       subtitleOverlay.hidden = count === 0;
     }
-    // While the overlaid fullscreen control bar is visible, subtitles sit just above it;
+    // While the overlaid (fullscreen or in-app) control bar is visible, subtitles sit just above it;
     // otherwise they follow the Bottom/Raised preference.
     function updateSubtitlePlacement() {
-      const overBar = document.fullscreenElement === videoContainer && !controlBar.hidden && controlBar.dataset.inactive !== 'true';
+      const overBar = (overlayChrome || document.fullscreenElement === videoContainer) && !controlBar.hidden && controlBar.dataset.inactive !== 'true';
       const barHeight = overBar ? controlBar.getBoundingClientRect?.().height || 0 : 0;
       setStyle(subtitleRegions.bottom, 'bottom', overBar && barHeight ? Math.round(barHeight + 12) + 'px' : subtitlePosition.value === 'raised' ? '18%' : '6%');
     }
@@ -1434,8 +1436,8 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       renderSubtitles();
     }
     function updateFullscreenControl() {
-      const fullscreen = document.fullscreenElement === videoContainer;
-      fullscreenToggle.hidden = !!embedUrl || !hasUserStartedPlayback || typeof videoContainer.requestFullscreen !== 'function';
+      const fullscreen = document.fullscreenElement === videoContainer || video.webkitDisplayingFullscreen === true;
+      fullscreenToggle.hidden = !!embedUrl || !hasUserStartedPlayback || !fullscreenSupported();
       document.getElementById('fullscreen-enter-icon').hidden = fullscreen;
       document.getElementById('fullscreen-exit-icon').hidden = !fullscreen;
       fullscreenToggle.title = fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
@@ -1501,13 +1503,22 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     window.addEventListener('pagehide', () => clearTimeout(fullscreenHideTimer));
     window.addEventListener('flutterInAppWebViewPlatformReady', () => reportControlsActivity(true));
     document.addEventListener('fullscreenchange', updateFullscreenControl);
+    // iPhone Safari has no element fullscreen; it can only show the video in its native fullscreen player.
+    for (const event of ['webkitbeginfullscreen', 'webkitendfullscreen']) video.addEventListener(event, updateFullscreenControl);
+    function fullscreenSupported() {
+      return typeof videoContainer.requestFullscreen === 'function' || typeof video.webkitEnterFullscreen === 'function';
+    }
     async function toggleFullscreen() {
       if (fullscreenToggle.hidden) return;
       try {
         if (document.fullscreenElement === videoContainer) {
           await document.exitFullscreen();
-        } else {
+        } else if (typeof videoContainer.requestFullscreen === 'function') {
           await videoContainer.requestFullscreen();
+        } else if (video.webkitDisplayingFullscreen) {
+          video.webkitExitFullscreen();
+        } else {
+          video.webkitEnterFullscreen();
         }
         updateFullscreenControl();
       } catch (error) {
