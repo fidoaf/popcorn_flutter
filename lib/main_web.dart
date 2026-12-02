@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:popcorn_flutter/src/app/app.dart';
 import 'package:popcorn_flutter/src/app/routing/routing.dart';
+import 'package:popcorn_flutter/src/app/routing/web_launch_queue.dart';
 import 'package:popcorn_flutter/src/app/startup_error_app.dart';
 import 'package:popcorn_flutter/src/app/update/web_update_checker.dart';
 import 'package:popcorn_flutter/src/app/view/landing_view.dart';
@@ -103,6 +104,7 @@ class _PopcornWebAppState extends State<_PopcornWebApp>
             authState: services.authController,
             initialLocation: _initialLocation,
           );
+          listenToWebLaunchQueue(router, initialLocation: _initialLocation);
           setState(() {
             _servicesOrNull = services;
             _router = router;

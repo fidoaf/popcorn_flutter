@@ -77,6 +77,15 @@ abstract final class AppRoutes {
   }) =>
       '$publicSiteBase#${watch(type, id, season: season, episode: episode, at: at)}';
 
+  /// Extracts the in-app hash route from a PWA launch [targetUrl], or `null`
+  /// when the launch targets the app root (an icon launch).
+  static String? launchRouteOf(String? targetUrl) {
+    if (targetUrl == null) return null;
+    final fragment = Uri.tryParse(targetUrl)?.fragment ?? '';
+    if (!fragment.startsWith('/') || fragment == '/') return null;
+    return fragment;
+  }
+
   /// Parses a route [name] into a structured [AppRouteRequest].
   static AppRouteRequest parse(String? name) {
     final uri = Uri.parse(name ?? landing);

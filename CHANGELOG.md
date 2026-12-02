@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.4]
+
+### Changed
+- Installed web app (PWA): opening an app link while the app is already open now focuses the existing window and opens the linked page there, while launching from the app icon keeps the current screen instead of reloading.
+
 ## [1.11.3]
 
 ### Changed

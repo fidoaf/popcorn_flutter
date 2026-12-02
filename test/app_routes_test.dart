@@ -3,6 +3,17 @@ import 'package:popcorn_flutter/src/app/routing/app_routes.dart';
 import 'package:popcorn_flutter/src/search/domain/media_type.dart';
 
 void main() {
+  test('launchRouteOf ignores root launches and returns link hash routes', () {
+    const base = AppRoutes.publicSiteBase;
+    expect(AppRoutes.launchRouteOf(null), isNull);
+    expect(AppRoutes.launchRouteOf(base), isNull);
+    expect(AppRoutes.launchRouteOf('$base#/'), isNull);
+    expect(
+      AppRoutes.launchRouteOf('$base#/watch/movie/42?t=90'),
+      '/watch/movie/42?t=90',
+    );
+  });
+
   test('account settings route is recognized and requires sign-in', () {
     expect(
       AppRoutes.parse(AppRoutes.accountSettings),
