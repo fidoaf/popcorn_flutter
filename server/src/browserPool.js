@@ -27,6 +27,10 @@ class BrowserPool {
         '--disable-ipc-flooding-protection',
         '--memory-pressure-off',
         '--js-flags=--max_old_space_size=256',
+        // Secure DNS + Encrypted Client Hello: hides the hostname from ISP
+        // SNI filters (e.g. cinesrc.st is reset on some Spanish networks).
+        '--enable-features=DnsOverHttps,EncryptedClientHello',
+        '--dns-over-https-templates=https://cloudflare-dns.com/dns-query',
       ],
     };
     if (chromePath) {

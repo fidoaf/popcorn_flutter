@@ -1,15 +1,32 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { BrowserPool } = require('../browserPool');
 const { blockNavigationHijacks, maskAutomation } = require('../pageHardening');
 const { RedirectProvider } = require('./redirectProvider');
 
 const DEFAULT_TIMEOUT_MS = 25000;
+const DEFAULT_CACHE_FILE = path.join(os.tmpdir(), 'popcorn-cinesrc-cache.json');
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 class CinesrcProvider extends RedirectProvider {
-  constructor({ browserPool = new BrowserPool(), timeoutMs = DEFAULT_TIMEOUT_MS, ...definition }) {
+  constructor({
+    browserPool = new BrowserPool(),
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    fetchImpl = globalThis.fetch,
+    cacheFile = DEFAULT_CACHE_FILE,
+    ...definition
+  }) {
     super(definition);
+    // The embed URL takes no language; audio comes as in-stream tracks.
+    this.languageSelectable = false;
     this.browserPool = browserPool;
     this.timeoutMs = timeoutMs;
+    this.fetchImpl = fetchImpl;
+    this.cacheFile = cacheFile;
+    // Stream URLs are stable per title and need no auth, so Chromium (needed
+    // for CineSrc's proof-of-work handshake) only runs on a cache miss.
+    this.urlCache = readCache(cacheFile);
   }
 
   async listSources(media) {
@@ -44,6 +61,42 @@ class CinesrcProvider extends RedirectProvider {
   }
 
   async _loadPlaylist(media) {
+    const key = cacheKey(media);
+    const cachedUrl = this.urlCache.get(key);
+    if (cachedUrl) {
+      const cached = await this._fetchPlaylist(cachedUrl);
+      if (cached) return cached;
+      this.urlCache.delete(key);
+      this._saveCache();
+    }
+    const playlist = await this._capturePlaylist(media);
+    this.urlCache.set(key, playlist.url);
+    this._saveCache();
+    return playlist;
+  }
+
+  async _fetchPlaylist(url) {
+    try {
+      const response = await this.fetchImpl(url, {
+        headers: { 'user-agent': USER_AGENT },
+        signal: AbortSignal.timeout(Math.min(this.timeoutMs, 10000)),
+      });
+      if (!response.ok) return null;
+      const body = await response.text();
+      return body.trimStart().startsWith('#EXTM3U') ? { url, body } : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  _saveCache() {
+    if (!this.cacheFile) return;
+    try {
+      fs.writeFileSync(this.cacheFile, JSON.stringify(Object.fromEntries(this.urlCache)));
+    } catch (_) {}
+  }
+
+  async _capturePlaylist(media) {
     const browser = await this.browserPool.acquire();
     const page = await browser.newPage();
     let listener;
@@ -72,13 +125,13 @@ class CinesrcProvider extends RedirectProvider {
         } catch (_) {
           return;
         }
-        if (url.origin !== this.origin || !url.pathname.startsWith('/api/playlist/') || !url.pathname.toLowerCase().endsWith('.m3u8')) return;
+        if (!isMasterCandidate(url, this.origin)) return;
         if (response.status() < 200 || response.status() >= 400) return;
 
         readingBody = true;
         response.text().then((body) => {
           readingBody = false;
-          if (!body.trimStart().startsWith('#EXTM3U')) return;
+          if (!body.trimStart().startsWith('#EXTM3U') || !body.includes('#EXT-X-STREAM-INF')) return;
           captured = { url: url.href, body };
           clearTimeout(timer);
           resolvePlaylist(captured);
@@ -90,7 +143,7 @@ class CinesrcProvider extends RedirectProvider {
       timer = setTimeout(() => rejectPlaylist(new Error('Timed out waiting for CineSrc playlist')), this.timeoutMs);
 
       const [, playlist] = await Promise.all([
-        page.goto(this.embedUrl(media).href, { waitUntil: 'domcontentloaded', timeout: this.timeoutMs }),
+        gotoWithRetry(page, this.embedUrl(media).href, this.timeoutMs),
         playlistPromise,
       ]);
       return playlist;
@@ -99,6 +152,39 @@ class CinesrcProvider extends RedirectProvider {
       if (listener) page.off('response', listener);
       await page.close().catch(() => {});
     }
+  }
+}
+
+// Some networks (ISP SNI filtering) intermittently reset cinesrc.st connections.
+async function gotoWithRetry(page, url, timeoutMs, attempts = 4) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+    } catch (error) {
+      if (attempt >= attempts || !/ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED/.test(error.message)) throw error;
+    }
+  }
+}
+
+function cacheKey(media) {
+  return media.type === 'tv'
+    ? `tv:${media.id}:${media.season || 1}:${media.episode || 1}`
+    : `movie:${media.id}`;
+}
+
+// Legacy: CineSrc's own /api/playlist/*.m3u8. Current: master.m3u8 on its CDN
+// (e.g. nebula.bright67.online/hls/<uuid>/master.m3u8).
+function isMasterCandidate(url, origin) {
+  const pathname = url.pathname.toLowerCase();
+  if (url.origin === origin) return pathname.startsWith('/api/playlist/') && pathname.endsWith('.m3u8');
+  return pathname.endsWith('/master.m3u8');
+}
+
+function readCache(file) {
+  try {
+    return new Map(Object.entries(JSON.parse(fs.readFileSync(file, 'utf8'))));
+  } catch (_) {
+    return new Map();
   }
 }
 

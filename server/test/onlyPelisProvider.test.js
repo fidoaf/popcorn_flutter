@@ -31,14 +31,68 @@ test('resolves the HLS source from the OnlyPelis player response', async () => {
   const result = await provider.extract({ type: 'movie', id: '977942', lang: 'en' });
 
   assert.deepEqual(result, { url: streamUrl, type: 'hls' });
-  const tmdbRequest = calls.find(({ url }) => url.hostname === 'www.themoviedb.org');
+  const tmdbRequests = calls.filter(({ url }) => url.hostname === 'www.themoviedb.org');
+  const tmdbRequest = tmdbRequests[0];
   assert.equal(tmdbRequest.url.pathname, '/movie/977942');
-  assert.equal(tmdbRequest.url.searchParams.get('language'), 'es-ES');
+  assert.deepEqual(tmdbRequests.map(({ url }) => url.searchParams.get('language')), ['es-MX', 'es-ES', 'en-US']);
   assert.equal(tmdbRequest.options.headers['User-Agent'], undefined);
   assert.equal(calls.find(({ url }) => url.hostname === 'onlypelis.com' && url.searchParams.has('s')).url.searchParams.get('s'), 'El hombre que desafió al rey');
   const playerRequest = calls.find(({ url }) => url.pathname === '/wp-admin/admin-ajax.php');
   assert.equal(playerRequest.options.method, 'POST');
   assert.equal(playerRequest.options.body.toString(), 'action=doo_player_ajax&post=13942&nume=1&type=movie');
+});
+
+test('matches OnlyPelis pages by the Latin-American title when the Spain title differs', async () => {
+  const titles = { 'es-MX': 'Batman: El caballero de la noche', 'es-ES': 'El caballero oscuro', 'en-US': 'The Dark Knight' };
+  const searches = [];
+  const fetchImpl = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === 'www.themoviedb.org') {
+      return new Response(`<meta property="og:title" content="${titles[url.searchParams.get('language')]}">`);
+    }
+    if (url.hostname === 'onlypelis.com' && url.pathname === '/' && url.searchParams.get('s')) {
+      searches.push(url.searchParams.get('s'));
+      return new Response('<a href="/pelicula/batman-el-caballero-de-la-noche/">Ver</a>');
+    }
+    if (url.pathname === '/pelicula/batman-el-caballero-de-la-noche/') {
+      return new Response('<body class="single postid-501"><h1>Batman: El caballero de la noche (2008)</h1></body>');
+    }
+    if (url.pathname === '/wp-admin/admin-ajax.php') return Response.json({ embed_url: 'https://paulinito.com/player/dk/' });
+    if (url.pathname === '/player/dk/') {
+      return new Response('<script>var c = { sources: [{ "file": "https://aqua.9bg.net/a/b/video.m3u8" }] };</script>');
+    }
+    throw new Error(`Unexpected request: ${url.href}`);
+  };
+
+  const result = await new OnlyPelisProvider({ fetchImpl }).extract({ type: 'movie', id: '155' });
+
+  assert.equal(result.url, 'https://aqua.9bg.net/a/b/video.m3u8');
+  assert.equal(searches[0], 'Batman: El caballero de la noche');
+});
+
+test('falls back to the next localized title when the first has no match', async () => {
+  const titles = { 'es-MX': 'Titulo mexicano', 'es-ES': 'Titulo de Espana', 'en-US': 'English title' };
+  const fetchImpl = async (input) => {
+    const url = new URL(input);
+    if (url.hostname === 'www.themoviedb.org') {
+      return new Response(`<meta property="og:title" content="${titles[url.searchParams.get('language')]}">`);
+    }
+    if (url.hostname === 'onlypelis.com' && url.pathname === '/' && url.searchParams.get('s')) {
+      return url.searchParams.get('s') === 'Titulo de Espana'
+        ? new Response('<a href="/pelicula/titulo-de-espana/">Ver</a>')
+        : new Response('<p>Sin resultados</p>');
+    }
+    if (url.pathname === '/pelicula/titulo-de-espana/') {
+      return new Response('<body class="single postid-77"><h1>Titulo de España</h1></body>');
+    }
+    if (url.pathname === '/wp-admin/admin-ajax.php') return Response.json({ embed_url: 'https://paulinito.com/player/es/' });
+    if (url.pathname === '/player/es/') return new Response('<script>var c = { sources: [{ "file": "https://aqua.9bg.net/x/video.m3u8" }] };</script>');
+    throw new Error(`Unexpected request: ${url.href}`);
+  };
+
+  const result = await new OnlyPelisProvider({ fetchImpl }).extract({ type: 'movie', id: '1' });
+
+  assert.equal(result.url, 'https://aqua.9bg.net/x/video.m3u8');
 });
 
 test('resolves TV episodes using the episode post ID and tv player type', async () => {

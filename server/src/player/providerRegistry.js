@@ -11,7 +11,12 @@ class ProviderRegistry {
   list() {
     return [...this.providers.values()]
       .sort((left, right) => Number(right.id === this.defaultProviderId) - Number(left.id === this.defaultProviderId))
-      .map(({ id, label }) => ({ id, label }));
+      .map(({ id, label, audioLanguages, languageSelectable }) => ({
+        id,
+        label,
+        ...(audioLanguages?.length ? { audioLanguages: [...audioLanguages] } : {}),
+        ...(languageSelectable === false ? { languageSelectable: false } : {}),
+      }));
   }
 
   replaceWith(registry) {

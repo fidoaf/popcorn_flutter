@@ -7,6 +7,13 @@ class PlayerControlsController extends ValueNotifier<bool> {
 
   Timer? _timer;
   bool _playing = false;
+  // Last explicit visibility from an embedded player; while it shows its own
+  // toolbar the host must not idle-hide ahead of it.
+  bool? _remoteVisible;
+
+  /// Idle time before the overlays hide while playing. Opaque third-party
+  /// embeds raise this, since their activity can't be observed.
+  Duration hideDelay = const Duration(seconds: 3);
 
   set playing(bool playing) {
     if (_playing == playing) return;
@@ -17,8 +24,8 @@ class PlayerControlsController extends ValueNotifier<bool> {
   void show() {
     value = true;
     _timer?.cancel();
-    if (_playing) {
-      _timer = Timer(const Duration(seconds: 3), () => value = false);
+    if (_playing && _remoteVisible != true) {
+      _timer = Timer(hideDelay, () => value = false);
     }
   }
 
@@ -26,6 +33,16 @@ class PlayerControlsController extends ValueNotifier<bool> {
   /// which captures pointer/keyboard input the host app cannot observe.
   void accept(dynamic message) {
     if (message is! Map || message['type'] != 'popcorn:controls') return;
+    final visible = message['visible'];
+    if (visible is bool) {
+      // The embedded player drives visibility explicitly; mirror it exactly.
+      _remoteVisible = visible;
+      final playing = message['playing'];
+      if (playing is bool) _playing = playing;
+      _timer?.cancel();
+      value = visible;
+      return;
+    }
     final playing = message['playing'];
     if (playing is bool && playing != _playing) {
       this.playing = playing;

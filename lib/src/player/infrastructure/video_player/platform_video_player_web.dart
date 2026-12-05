@@ -112,15 +112,44 @@ class _SessionIframeState extends State<_SessionIframe> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = PlaybackSessionScope.of(context);
+    // Third-party embeds never report playback/activity, so assume playing to
+    // let the host overlays auto-hide when idle.
+    // Deferred: notifying listeners during build would break the overlay.
+    if (widget.source.url.path != '/player') {
+      final controls = PlayerControlsScope.controllerOf(context);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || controls == null) return;
+        controls.hideDelay = const Duration(seconds: 5);
+        controls.playing = true;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) =>
-      HtmlElementView(viewType: widget.viewType, onPlatformViewCreated: (id) => _iframe = ui_web.platformViewRegistry.getViewById(id) as web.HTMLIFrameElement);
+      HtmlElementView(viewType: widget.viewType, onPlatformViewCreated: _onIframeCreated);
+
+  void _onIframeCreated(int id) {
+    final iframe = _iframe = ui_web.platformViewRegistry.getViewById(id) as web.HTMLIFrameElement;
+    if (widget.source.url.path == '/player') return;
+    // A cross-origin frame swallows pointer moves, but entering/leaving it and
+    // clicking into it (focus moves to the frame) are visible from here.
+    void wake(web.Event _) {
+      if (mounted) PlayerControlsScope.controllerOf(context)?.show();
+    }
+    iframe.addEventListener('mouseenter', wake.toJS);
+    iframe.addEventListener('mouseleave', wake.toJS);
+    web.window.addEventListener('blur', _blurListener);
+  }
+
+  late final JSFunction _blurListener = ((web.Event _) {
+    if (mounted && web.document.activeElement == _iframe) PlayerControlsScope.controllerOf(context)?.show();
+  }).toJS;
 
   @override
   void dispose() {
     web.window.removeEventListener('message', _listener);
+    web.window.removeEventListener('blur', _blurListener);
     if (web.document.fullscreenElement != null) {
       web.document.exitFullscreen().toDart.catchError((Object error) {
         debugPrint('[VideoPlayer] Could not exit fullscreen: $error');

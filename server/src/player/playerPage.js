@@ -4,10 +4,27 @@ function escapeHtml(value) {
   })[character]);
 }
 
+const LANGUAGE_NAMES = {
+  en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', ja: 'Japanese', ko: 'Korean',
+};
+const ALL_LANGUAGES = Object.keys(LANGUAGE_NAMES);
+
+function languagesFor(providers, providerId) {
+  const languages = providers.find(({ id }) => id === providerId)?.audioLanguages;
+  return languages?.length ? languages : ALL_LANGUAGES;
+}
+
 function renderPlayerPage(initialMedia, { providers = [], showForm = true, embedUrl = null, session = null } = {}) {
   const selectedType = initialMedia?.type || 'movie';
   const selectedProvider = initialMedia?.providerId || providers[0]?.id || '';
-  const selectedLanguage = initialMedia?.lang || 'en';
+  const providerLanguages = languagesFor(providers, selectedProvider);
+  const languageSelectable = providers.find(({ id }) => id === selectedProvider)?.languageSelectable !== false;
+  const requestedLanguage = initialMedia?.lang || 'en';
+  const selectedLanguage = providerLanguages.includes(requestedLanguage) ? requestedLanguage : providerLanguages[0];
+  const languageOptions = providerLanguages.map((code) =>
+    `<option value="${code}"${code === selectedLanguage ? ' selected' : ''}>${LANGUAGE_NAMES[code] || code}</option>`,
+  ).join('');
+  const providerLanguageMap = Object.fromEntries(providers.map(({ id }) => [id, languagesFor(providers, id)]));
   const selectedSubtitles = initialMedia?.sub ?? '1';
   const playbackMedia = initialMedia
     ? { ...initialMedia, providerId: selectedProvider, lang: selectedLanguage, sub: selectedSubtitles }
@@ -158,7 +175,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       <form id="media-form">
         <label class="field" for="media-provider">Provider<select id="media-provider">${providerOptions}</select></label>
         <label class="field" for="media-type">Type<select id="media-type"><option value="movie"${selectedType === 'movie' ? ' selected' : ''}>Movie</option><option value="tv"${selectedType === 'tv' ? ' selected' : ''}>TV show</option></select></label>
-        <label class="field" for="audio-language">Audio language<select id="audio-language"><option value="en"${selectedLanguage === 'en' ? ' selected' : ''}>English</option><option value="es"${selectedLanguage === 'es' ? ' selected' : ''}>Spanish</option><option value="fr"${selectedLanguage === 'fr' ? ' selected' : ''}>French</option><option value="de"${selectedLanguage === 'de' ? ' selected' : ''}>German</option><option value="it"${selectedLanguage === 'it' ? ' selected' : ''}>Italian</option><option value="pt"${selectedLanguage === 'pt' ? ' selected' : ''}>Portuguese</option><option value="ja"${selectedLanguage === 'ja' ? ' selected' : ''}>Japanese</option><option value="ko"${selectedLanguage === 'ko' ? ' selected' : ''}>Korean</option></select></label>
+        <label class="field" for="audio-language">Audio language<select id="audio-language">${languageOptions}</select></label>
         <label class="field" for="subtitle-preference">Subtitles<select id="subtitle-preference"><option value="1"${selectedSubtitles === '1' ? ' selected' : ''}>On</option><option value="0"${selectedSubtitles === '0' ? ' selected' : ''}>Off</option></select></label>
         <label class="field" for="media-id"><span id="media-id-label">Media / provider ID</span><input id="media-id" name="id" required pattern="(?:tt[0-9]+|[0-9]+)" placeholder="IMDb, TMDB, or provider-specific ID" value="${escapeHtml(initialId)}"></label>
         <label class="field episode-field" for="season"${selectedType === 'tv' ? '' : ' hidden'}>Season<input id="season" type="number" min="1" step="1" value="${escapeHtml(initialSeason)}"></label>
@@ -183,7 +200,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       </section>
       <section id="language-settings" class="settings-panel" role="dialog" aria-label="Language and subtitles" hidden>
         <div class="settings-heading"><h2>Language &amp; subtitles</h2><button id="language-settings-close" class="settings-close" type="button" title="Close" aria-label="Close language and subtitle settings">&times;</button></div>
-        <label for="playback-language">Language<select id="playback-language"><option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option><option value="ja">Japanese</option><option value="ko">Korean</option></select></label><label for="subtitles">Subtitles<select id="subtitles" disabled><option value="">Off</option></select></label><label id="audio-track-field" for="audio-track" hidden>Audio track<select id="audio-track"></select></label>
+        <label for="playback-language"${languageSelectable ? '' : ' hidden'}>Language<select id="playback-language"${providerLanguages.length < 2 ? ' disabled' : ''}>${languageOptions}</select></label><label for="subtitles">Subtitles<select id="subtitles" disabled><option value="">Off</option></select></label><label id="audio-track-field" for="audio-track" hidden>Audio track<select id="audio-track"></select></label>
         <div id="subtitle-style-fields"><div class="settings-row"><label for="subtitle-size">Subtitle size<select id="subtitle-size"><option value="75">Small</option><option value="100" selected>Normal</option><option value="150">Large</option><option value="200">Extra large</option></select></label><label for="subtitle-background">Background<select id="subtitle-background"><option value="0">None</option><option value="0.5">Translucent</option><option value="0.8" selected>Dark</option><option value="1">Opaque</option></select></label></div>
         <label for="subtitle-position">Subtitle position<select id="subtitle-position"><option value="bottom" selected>Bottom</option><option value="raised">Raised</option></select></label></div>
         <div class="subtitle-delay"><span>Subtitle timing</span><div class="subtitle-delay-controls"><button id="subtitle-delay-decrease" type="button" aria-label="Decrease subtitle timing by half a second">-0.5 s</button><output id="subtitle-delay-value" aria-live="polite">0 s</output><button id="subtitle-delay-increase" type="button" aria-label="Increase subtitle timing by half a second">+0.5 s</button></div></div>
@@ -253,6 +270,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     const providerInput = document.getElementById('media-provider');
     const typeInput = document.getElementById('media-type');
     const languageInput = document.getElementById('audio-language');
+    const LANGUAGE_NAMES = ${JSON.stringify(LANGUAGE_NAMES)};
+    const PROVIDER_LANGUAGES = ${JSON.stringify(providerLanguageMap).replace(/</g, '\\u003c')};
+    const NON_SELECTABLE = ${JSON.stringify(providers.filter((p) => p.languageSelectable === false).map((p) => p.id)).replace(/</g, '\\u003c')};
     const subtitlePreferenceInput = document.getElementById('subtitle-preference');
     const idInput = document.getElementById('media-id');
     const idLabel = document.getElementById('media-id-label');
@@ -1451,7 +1471,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
     let lastControlsReport = 0;
     let lastReportedPlaying = null;
     function reportControlsActivity(force) {
-      const playing = !video.hidden && !video.paused && !video.ended;
+      // A provider embed's playback state is opaque (cross-origin), so treat it as
+      // playing once shown to let the host auto-hide its overlays when idle.
+      const playing = embedUrl ? !providerFrame.hidden : !video.hidden && !video.paused && !video.ended;
       const now = Date.now();
       if (!force && playing === lastReportedPlaying && now - lastControlsReport < 500) return;
       lastControlsReport = now;
@@ -1462,7 +1484,19 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       window.flutter_inappwebview?.callHandler('popcornPlayback', message);
     }
     let fullscreenPointerFocus = false;
+    let lastReportedVisible = null;
+    // Tells the host exactly when this toolbar shows/hides so its overlays stay in sync.
+    function reportControlsVisibility(visible) {
+      if (visible === lastReportedVisible) return;
+      lastReportedVisible = visible;
+      const playing = embedUrl ? !providerFrame.hidden : !video.hidden && !video.paused && !video.ended;
+      const message = { type: 'popcorn:controls', playing, visible };
+      const parentOrigin = resumeQuery.get('parentOrigin');
+      if (window.parent !== window && parentOrigin) window.parent.postMessage(message, parentOrigin);
+      window.flutter_inappwebview?.callHandler('popcornPlayback', message);
+    }
     function setToolbarInactive(inactive) {
+      reportControlsVisibility(!inactive);
       fullscreenToggle.dataset.inactive = String(inactive);
       controlBar.dataset.inactive = String(inactive);
       videoContainer.dataset.idle = String(inactive);
@@ -1473,7 +1507,9 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       return !!active && (active === fullscreenToggle || controlBar.contains?.(active) === true);
     }
     function canAutoHideControls() {
-      return !playbackControls.hidden && !video.paused && !video.ended && !openSettings;
+      // Provider embeds are cross-origin: assume playing so their toolbar can idle out.
+      const playing = embedUrl ? !providerFrame.hidden : !video.paused && !video.ended;
+      return !playbackControls.hidden && playing && !openSettings;
     }
     function showFullscreenControl(event) {
       if (event?.type === 'focusout' && fullscreenToggle.dataset.inactive === 'true') return;
@@ -1500,6 +1536,12 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       document.addEventListener(event, wakeControls, { capture: true, passive: true });
     }
     for (const event of ['playing', 'pause', 'ended']) video.addEventListener(event, showFullscreenControl);
+    // Pointer moves inside a cross-origin provider frame are invisible; entering,
+    // leaving or clicking into it (window blur) are the only signals available.
+    for (const event of ['mouseenter', 'mouseleave']) providerFrame.addEventListener(event, () => showFullscreenControl());
+    window.addEventListener('blur', () => {
+      if (document.activeElement === providerFrame) showFullscreenControl();
+    });
     window.addEventListener('pagehide', () => clearTimeout(fullscreenHideTimer));
     window.addEventListener('flutterInAppWebViewPlatformReady', () => reportControlsActivity(true));
     document.addEventListener('fullscreenchange', updateFullscreenControl);
@@ -1911,6 +1953,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
       video.muted = false;
       providerSelect.value = media.providerId;
       playbackLanguage.value = media.lang;
+      if (!playbackLanguage.value && playbackLanguage.options.length) playbackLanguage.selectedIndex = 0;
       providerSelect.disabled = false;
       nowPlaying.textContent = nowPlayingLabel(media);
       nowPlaying.hidden = false;
@@ -1929,6 +1972,7 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
         video.hidden = true;
         videoLoading.hidden = true;
         providerFrame.src = embedUrl;
+        reportControlsActivity(true);
         sourceField.hidden = false;
         sourceSelect.replaceChildren(new Option('Provider default', ''));
         sourceSelect.disabled = true;
@@ -1986,6 +2030,11 @@ function renderPlayerPage(initialMedia, { providers = [], showForm = true, embed
         const isOnlyPelis = providerInput.value === 'onlypelis';
         idLabel.textContent = isOnlyPelis ? 'TMDB ID' : 'Media / provider ID';
         idInput.placeholder = isOnlyPelis ? 'Numeric TMDB ID' : 'IMDb, TMDB, or provider-specific ID';
+        const available = PROVIDER_LANGUAGES[providerInput.value] || Object.keys(LANGUAGE_NAMES);
+        const previous = languageInput.value;
+        languageInput.replaceChildren(...available.map((code) => new Option(LANGUAGE_NAMES[code] || code, code)));
+        languageInput.value = available.includes(previous) ? previous : available[0];
+        languageInput.closest('label').hidden = NON_SELECTABLE.includes(providerInput.value);
       });
       typeInput.addEventListener('change', () => {
         const isTv = typeInput.value === 'tv';

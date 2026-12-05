@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -67,13 +68,102 @@ final class InappwebviewVideoPlayer extends VideoPlayer {
       Sandbox.ALLOW_SCRIPTS,
       Sandbox.ALLOW_SAME_ORIGIN,
       Sandbox.ALLOW_FORMS,
-      Sandbox.ALLOW_POPUPS,
-      Sandbox.ALLOW_POPUPS_TO_ESCAPE_SANDBOX,
       Sandbox.ALLOW_PRESENTATION,
     },
-    false => Sandbox.values.toSet(),
+    // Every permission except pop-ups, so ad scripts cannot open new windows.
+    false => Sandbox.values.where((s) => s != Sandbox.ALLOW_POPUPS && s != Sandbox.ALLOW_POPUPS_TO_ESCAPE_SANDBOX).toSet(),
     null => null,
   };
+
+  /// Injected into every frame at document start to neutralise pop-up ads:
+  /// stubs `window.open`, and swallows clicks on `target="_blank"` links or
+  /// forms (commonly created on-the-fly by click-jacking overlays).
+  static final _popupBlockerScript = UserScript(
+    groupName: 'popcornPopupBlocker',
+    injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+    forMainFrameOnly: false,
+    source: r'''
+(function () {
+  if (window.__popcornPopupBlocker) return;
+  window.__popcornPopupBlocker = true;
+  var fakeWindow = function () {
+    return { closed: true, close: function () {}, focus: function () {}, blur: function () {},
+      postMessage: function () {}, document: { write: function () {}, close: function () {} },
+      location: { href: '', replace: function () {}, assign: function () {} } };
+  };
+  var lock = function (w) {
+    try {
+      if (!w || w.__popcornOpenLocked) return;
+      try { Object.defineProperty(w, 'open', { value: fakeWindow, writable: false, configurable: false }); }
+      catch (e) { w.open = fakeWindow; }
+      w.__popcornOpenLocked = true;
+    } catch (e) {}
+  };
+  lock(window);
+  // Ad scripts grab a pristine `window.open` from a freshly inserted
+  // about:blank iframe (user scripts may not run there), so lock it on access.
+  try {
+    var cw = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+      configurable: true, enumerable: cw.enumerable,
+      get: function () { var w = cw.get.call(this); lock(w); return w; }
+    });
+    var cd = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument');
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+      configurable: true, enumerable: cd.enumerable,
+      get: function () { var d = cd.get.call(this); if (d) lock(d.defaultView); return d; }
+    });
+  } catch (e) {}
+  var isBlank = function (el) {
+    var t = (el && el.getAttribute && el.getAttribute('target')) || '';
+    return t && t !== '_self' && t !== '_parent' && t !== '_top';
+  };
+  var guard = function (e) {
+    var el = e.target;
+    while (el && el !== document) {
+      if ((el.tagName === 'A' || el.tagName === 'AREA') && isBlank(el)) {
+        e.preventDefault(); e.stopImmediatePropagation(); return;
+      }
+      el = el.parentNode;
+    }
+  };
+  window.addEventListener('click', guard, true);
+  window.addEventListener('auxclick', guard, true);
+  window.addEventListener('submit', function (e) {
+    if (isBlank(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  var origClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (isBlank(this)) return;
+    return origClick.apply(this, arguments);
+  };
+  // Detached `<a target=_blank>` + dispatchEvent(click) never reaches the
+  // window-level listener, so veto it at the source.
+  var origDispatch = EventTarget.prototype.dispatchEvent;
+  EventTarget.prototype.dispatchEvent = function (e) {
+    try {
+      if (e && (e.type === 'click' || e.type === 'auxclick') && this.closest) {
+        var a = this.closest('a,area');
+        if (a && isBlank(a)) return false;
+      }
+    } catch (x) {}
+    return origDispatch.apply(this, arguments);
+  };
+  var origSubmit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    if (isBlank(this)) return;
+    return origSubmit.apply(this, arguments);
+  };
+  if (HTMLFormElement.prototype.requestSubmit) {
+    var origRequestSubmit = HTMLFormElement.prototype.requestSubmit;
+    HTMLFormElement.prototype.requestSubmit = function () {
+      if (isBlank(this)) return;
+      return origRequestSubmit.apply(this, arguments);
+    };
+  }
+})();
+''',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +196,8 @@ final class InappwebviewVideoPlayer extends VideoPlayer {
             ? URLRequest(url: _baseUrl)
             : _request,
         initialData: useInitialData ? InAppWebViewInitialData(data: source.data!, baseUrl: _baseUrl) : null,
+        // Neutralise pop-up/new-window ads in every frame (see script docs).
+        initialUserScripts: UnmodifiableListView([_popupBlockerScript]),
         onWebViewCreated: (controller) async {
           controller.addJavaScriptHandler(
             handlerName: 'popcornPlayback',
@@ -165,7 +257,10 @@ final class InappwebviewVideoPlayer extends VideoPlayer {
         },
         // Veto any request to open a new window (pop-ups, `target="_blank"`,
         // `window.open`), so nothing escapes the player.
-        onCreateWindow: (controller, createWindowAction) async => false,
+        // Returning `true` marks the request as handled so it is dropped; with
+        // `false` the plugin's default (macOS/iOS) loads the pop-up URL inside
+        // this very WebView instead.
+        onCreateWindow: (controller, createWindowAction) async => true,
         // Log every URL the WebView loads, including resources requested from
         // within iframes (the embedded player, ad frames, media streams, etc.).
         onLoadResource: (controller, resource) {

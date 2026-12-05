@@ -2,7 +2,10 @@ const DEFAULT_TIMEOUT_MS = 10000;
 const ONLYPELIS_ORIGIN = 'https://onlypelis.com';
 const PLAYER_ORIGIN = 'https://paulinito.com';
 const TMDB_ORIGIN = 'https://www.themoviedb.org';
-const TMDB_TITLE_LANGUAGE = 'es-ES';
+// OnlyPelis names most titles in Latin-American Spanish (e.g. "Batman: El
+// caballero de la noche"), which often differs from the Spain title ("El
+// caballero oscuro"); the original title catches untranslated entries.
+const TMDB_TITLE_LANGUAGES = ['es-MX', 'es-ES', 'en-US'];
 const STREAM_DOMAIN = '9bg.net';
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
@@ -10,6 +13,7 @@ class OnlyPelisProvider {
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
     this.id = 'onlypelis';
     this.label = 'OnlyPelis';
+    this.audioLanguages = ['es'];
     this.origin = PLAYER_ORIGIN;
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
@@ -71,34 +75,50 @@ class OnlyPelisProvider {
   }
 
   async _lookupPostId(media) {
-    const title = await this._tmdbTitle(media);
-    const candidatePages = await this._searchPages(title, media.type);
-    for (const candidateUrl of candidatePages.slice(0, 10)) {
-      try {
-        const candidateHtml = await this._text(candidateUrl, { headers: this._headers(ONLYPELIS_ORIGIN) });
-        if (!sameTitle(title, parsePageHeading(candidateHtml))) continue;
+    const titles = await this._tmdbTitles(media);
+    const visited = new Set();
+    for (const title of titles) {
+      const candidatePages = (await this._searchPages(title, media.type)).filter((url) => !visited.has(url));
+      for (const candidateUrl of candidatePages.slice(0, 10)) {
+        visited.add(candidateUrl);
+        try {
+          const candidateHtml = await this._text(candidateUrl, { headers: this._headers(ONLYPELIS_ORIGIN) });
+          if (!titles.some((candidate) => sameTitle(candidate, parsePageHeading(candidateHtml)))) continue;
 
-        if (media.type === 'movie') {
-          const postId = parsePostId(candidateHtml);
+          if (media.type === 'movie') {
+            const postId = parsePostId(candidateHtml);
+            if (postId) return postId;
+            continue;
+          }
+
+          const episodeUrl = parseEpisodeUrl(candidateHtml, media.season, media.episode);
+          if (!episodeUrl) continue;
+          const episodeHtml = await this._text(episodeUrl, { headers: this._headers(ONLYPELIS_ORIGIN) });
+          const postId = parsePostId(episodeHtml);
           if (postId) return postId;
-          continue;
+        } catch (_) {
+          // Continue in case search returned a stale or non-matching result.
         }
-
-        const episodeUrl = parseEpisodeUrl(candidateHtml, media.season, media.episode);
-        if (!episodeUrl) continue;
-        const episodeHtml = await this._text(episodeUrl, { headers: this._headers(ONLYPELIS_ORIGIN) });
-        const postId = parsePostId(episodeHtml);
-        if (postId) return postId;
-      } catch (_) {
-        // Continue in case search returned a stale or non-matching result.
       }
     }
     throw new Error(`OnlyPelis has no matching ${media.type} page for TMDB ID ${media.id}`);
   }
 
-  async _tmdbTitle(media) {
+  /// Distinct localized titles for [media], in [TMDB_TITLE_LANGUAGES] order.
+  async _tmdbTitles(media) {
+    const results = await Promise.allSettled(TMDB_TITLE_LANGUAGES.map((language) => this._tmdbTitle(media, language)));
+    const titles = [];
+    for (const result of results) {
+      if (result.status !== 'fulfilled') continue;
+      if (!titles.some((title) => normalizeTitle(title) === normalizeTitle(result.value))) titles.push(result.value);
+    }
+    if (titles.length === 0) throw new Error(`TMDB returned no localized title for ${media.type} ID ${media.id}`);
+    return titles;
+  }
+
+  async _tmdbTitle(media, language) {
     const url = new URL(`/${media.type}/${encodeURIComponent(media.id)}`, TMDB_ORIGIN);
-    url.searchParams.set('language', TMDB_TITLE_LANGUAGE);
+    url.searchParams.set('language', language);
     // TMDB's bot protection rejects (403) a spoofed browser User-Agent sent from a non-browser client.
     const html = await this._text(url.href, { headers: { Accept: 'text/html' } });
     const title = parseMetaContent(html, 'og:title');
